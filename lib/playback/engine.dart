@@ -301,7 +301,7 @@ class PlaybackEngine extends ChangeNotifier {
     final src = _src;
     if (_closed || src == null) return;
     _convert = src.needsConvert;
-    _sdrMode = appSettings.rememberHdr && !appSettings.hdrOn;
+    _sdrMode = !_convert || (appSettings.rememberHdr && !appSettings.hdrOn);
     DeveloperLog.append('video ${src.describe()} decoder=$_decoder');
     await _pushTuning();
     _describe();

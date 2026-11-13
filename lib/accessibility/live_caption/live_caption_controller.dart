@@ -38,7 +38,6 @@ class LiveCaptionController extends ChangeNotifier {
   bool showReady = false;
   bool imported = false;
 
-  /// The captions of [path] as currently loaded (empty if another video is attached).
   List<CaptionCue> cuesFor(String path) => _path == path ? List<CaptionCue>.unmodifiable(_cues) : const [];
 
   double? get progress => durationMs > 0 ? (coveredMs / durationMs).clamp(0.0, 1.0) : null;
@@ -112,7 +111,6 @@ class LiveCaptionController extends ChangeNotifier {
     applyImported(path, list);
   }
 
-  /// Use [list] (from an imported .srt / .vtt) as the captions of [path] instead of the AI ones.
   void applyImported(String path, List<CaptionCue> list) {
     if (_path != path) return;
     imported = true;
@@ -131,7 +129,6 @@ class LiveCaptionController extends ChangeNotifier {
     _queueNotify();
   }
 
-  /// Drop the imported captions of [path] and go back to extracting them with the AI model.
   void clearImported(String path) {
     if (_path != path || !imported) return;
     imported = false;

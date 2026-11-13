@@ -439,8 +439,6 @@ class NativePlayer(
 
             val canSoft = SwNative.available && softwareCodecId(mime) >= 0
             val unalignedWidth = w > 0 && w % 16 != 0
-            // Same for the height: padded rows can show as a corrupted strip on the top or bottom edge.
-            // Multiples of 8 are left on hardware so common sizes such as 1080p keep hardware decoding.
             val unalignedHeight = hgt > 0 && hgt % 8 != 0
             var wantSw = canSoft && (preferSoftware || noHardwareFor(vf) || unalignedWidth || unalignedHeight)
             if (!wantSw) {

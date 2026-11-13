@@ -179,7 +179,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     menuRefreshing.value = true;
     final started = DateTime.now();
     await _refresh();
-    // Keep the circle up long enough to be seen on a fast scan.
     final left = const Duration(milliseconds: 700) - DateTime.now().difference(started);
     if (left > Duration.zero) await Future<void>.delayed(left);
     menuRefreshing.value = false;
@@ -1160,10 +1159,8 @@ class VideosHub extends StatelessWidget {
   }
 }
 
-/// True while any library scan started from the UI is running.
 final ValueNotifier<bool> libraryScanning = ValueNotifier<bool>(false);
 
-/// True while the Refresh menu item (not pull-to-refresh) is running, so a loading circle can show.
 final ValueNotifier<bool> menuRefreshing = ValueNotifier<bool>(false);
 
 class _EmptyLibrary extends StatelessWidget {

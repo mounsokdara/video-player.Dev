@@ -13,7 +13,6 @@ import 'package:video_player_app/core/widgets.dart' show showAppSheet;
 import 'package:video_player_app/native/android_bridge.dart';
 import 'package:video_player_app/settings/settings.dart';
 
-/// Export the captions of the playing video to a .srt file, and import a .srt / .vtt file as its captions.
 class CaptionFiles {
   CaptionFiles._();
 
@@ -54,7 +53,6 @@ class CaptionFiles {
     return ((int.tryParse(h ?? '0') ?? 0) * 3600 + int.parse(m) * 60 + int.parse(s)) * 1000 + frac;
   }
 
-  /// Reads SubRip (.srt) or WebVTT (.vtt) text.
   static List<CaptionCue> parse(String raw) {
     var text = raw;
     if (text.startsWith('\uFEFF')) text = text.substring(1);
@@ -84,9 +82,7 @@ class CaptionFiles {
     return out;
   }
 
-  // Imported captions are kept inside the app, one file per video, so they are used on every replay.
   static String _key(String path) {
-    // Two 32-bit FNV-1a hashes with different seeds, joined into one 64-bit name.
     var a = 0x811c9dc5;
     var b = 0x01234567;
     for (final c in utf8.encode(path)) {
@@ -133,7 +129,6 @@ class CaptionFiles {
     } catch (_) {}
   }
 
-  /// "Captions file" sheet: Export, Import, and going back to the AI captions.
   static Future<void> showSheet(
     BuildContext context,
     VideoItem item, {
@@ -201,7 +196,6 @@ class CaptionFiles {
       await out.writeAsString(srt, flush: true);
       unawaited(AndroidBridge.toast('Saved ${p.basename(out.path)} next to the video'));
     } catch (_) {
-      // No write access to that folder: hand the file to the share sheet instead.
       try {
         final tmp = File(p.join((await getTemporaryDirectory()).path, p.basename(out.path)));
         await tmp.writeAsString(srt, flush: true);

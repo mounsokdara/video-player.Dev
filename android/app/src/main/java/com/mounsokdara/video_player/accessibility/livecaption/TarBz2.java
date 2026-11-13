@@ -9,13 +9,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Map;
 
-/**
- * Reads a .tar.bz2 archive and writes out only the entries we ask for.
- *
- * Small self-contained bzip2 decoder plus a minimal tar reader, so the app does not need an extra
- * library just to unpack the official sherpa-onnx Android archive. Integrity is checked by the caller
- * with a SHA-256 of the whole archive before anything is unpacked.
- */
 public final class TarBz2 {
     private TarBz2() {}
 
@@ -23,10 +16,6 @@ public final class TarBz2 {
         boolean isCancelled();
     }
 
-    /**
-     * @param wanted entry path inside the archive (without a leading "./") to destination file.
-     * @return how many of the wanted entries were written.
-     */
     public static int extract(File archive, Map<String, File> wanted, Cancel cancel) throws IOException {
         int written = 0;
         try (InputStream in = new Bzip2(new BufferedInputStream(new FileInputStream(archive), 1 << 16))) {
@@ -119,7 +108,6 @@ public final class TarBz2 {
         return v;
     }
 
-    /** bzip2 decompressor (all block sizes, concatenated streams). */
     static final class Bzip2 extends InputStream {
         private static final int MAX_CODE_LEN = 23;
         private static final int RUNA = 0;
@@ -173,7 +161,6 @@ public final class TarBz2 {
             return true;
         }
 
-        /** Loads the next block. Returns false at the end of all data. */
         private boolean nextBlock() throws IOException {
             while (true) {
                 if (!streamOpen) {
@@ -185,7 +172,7 @@ public final class TarBz2 {
                     readBlock();
                     return true;
                 } else if (magic == 0x177245385090L) {
-                    bits(32); // combined CRC
+                    bits(32);
                     streamOpen = false;
                     bitCnt = 0;
                     bitBuf = 0;
@@ -196,7 +183,7 @@ public final class TarBz2 {
         }
 
         private void readBlock() throws IOException {
-            bits(32); // block CRC (the archive as a whole is checked with SHA-256)
+            bits(32);
             if (bit() != 0) throw new IOException("Randomised bzip2 blocks are not supported");
             int origPtr = bits(24);
 
@@ -307,7 +294,7 @@ public final class TarBz2 {
                     unzftab[uc] += es;
                     if (nblock + es > limitBlock) throw new IOException("bzip2 block is too big");
                     while (es-- > 0) tt[nblock++] = uc;
-                    haveSym = true; // sym already holds the next symbol
+                    haveSym = true;
                     continue;
                 }
                 if (nblock >= limitBlock) throw new IOException("bzip2 block is too big");

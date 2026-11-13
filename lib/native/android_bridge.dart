@@ -156,7 +156,6 @@ class AndroidBridge {
     }
   }
 
-  /// Opens the system file picker and returns the chosen text file's content (null if cancelled).
   static Future<String?> pickTextFile() async {
     try {
       return await _ch.invokeMethod<String>('pickTextFile');

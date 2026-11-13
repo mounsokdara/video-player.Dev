@@ -53,7 +53,7 @@ Local-only Material 3 Android player. Playback uses its own engine (Android Medi
 - Speed with optional pitch shift
 - Long press 2×
 - Double-tap seek
-- Exclusive gestures: pinch zoom, or one-finger seek / brightness / volume — not at the same time
+- Exclusive gestures: pinch zoom, or one-finger seek / brightness / volume, not at the same time
 - Pinch zoom; zoom resets when minimizing
 - Screen modes: Fit, Zoomed full screen, Original size, Stretch, 16:9, 4:3, 21:9, 2.35:1, 1:1, 9:16
 - Rotation: none, sensor auto, auto to video, lock landscape / portrait each direction

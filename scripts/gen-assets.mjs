@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Keeps the `assets:` list in <app>/pubspec.yaml in sync with the folders under <app>/assets,
-// so new files (any type) never need a pubspec edit. No markers needed: `assets:` may be
-// empty or missing, and the whole `flutter:` section may be missing too.
-//   node <this file> [app-dir]          rewrite pubspec.yaml (default app-dir: .)
-//   node <this file> [app-dir] --check  exit 1 if pubspec.yaml is out of date
-// Same on Linux, macOS and Windows (GitHub Actions, Cloudflare, local).
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -16,7 +10,6 @@ const pubspec = join(app, 'pubspec.yaml');
 if (!existsSync(pubspec)) { console.error(`gen-assets: ${pubspec} not found`); process.exit(1); }
 if (!existsSync(join(app, 'assets'))) { console.log('gen-assets: no assets/ folder, nothing to do'); process.exit(0); }
 
-// Folders (assets/ itself included) that directly contain at least one non-hidden file.
 const dirs = [];
 const walk = (rel) => {
   const ents = readdirSync(join(app, rel), { withFileTypes: true });

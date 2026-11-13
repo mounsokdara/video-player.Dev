@@ -91,7 +91,6 @@ Future<void> showPlayerMoreSheet({
                 'bookmark' => item.bookmarked || appSettings.bookmarks.contains(item.path),
                 _ => false,
               };
-          // 'captionSettings' lives inside the Live Caption split row, so it is not listed on its own.
           final seen = <String>{'captionSettings'};
           return SafeArea(
             child: ListView(
@@ -197,7 +196,6 @@ Future<void> showPlayerMoreSheet({
 }
 
 
-/// Split action: tapping the text opens the settings, the switch on the right turns the feature on or off.
 class _SplitActionTile extends StatelessWidget {
   const _SplitActionTile({
     required this.icon,

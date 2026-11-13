@@ -15,9 +15,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 object ModelStore {
-    // Everything is downloaded straight from the original, public sources (no files of ours are hosted):
-    //  - speech engine + VAD: official k2-fsa/sherpa-onnx GitHub release
-    //  - Whisper int8 models: the sherpa-onnx Hugging Face repos by csukuangfj
     private const val SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
     private const val SHERPA_VERSION = "v1.13.8"
     private const val RUNTIME_ARCHIVE = SHERPA + SHERPA_VERSION + "/sherpa-onnx-" + SHERPA_VERSION + "-android.tar.bz2"
@@ -27,7 +24,6 @@ object ModelStore {
     private const val HF_WHISPER = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-"
     const val RUNTIME = "runtime"
 
-    /** [entry] set: the file is not downloaded on its own, it is unpacked from the .tar.bz2 at [url]. */
     class FileSpec(val rel: String, val url: String, val approx: Long, val entry: String? = null)
     class Item(val id: String, val title: String, val note: String, val files: List<FileSpec>) {
         val totalApprox: Long get() = files.sumOf { it.approx }
@@ -59,7 +55,6 @@ object ModelStore {
 
     private fun runtime(): Item {
         val abi = abi()
-        // One download of the official archive (all ABIs inside); only this phone's two libraries are kept.
         val files = if (abi.isEmpty()) emptyList() else listOf(
             FileSpec("runtime-$abi/libonnxruntime.so", RUNTIME_ARCHIVE, RUNTIME_ARCHIVE_SIZE, "jniLibs/$abi/libonnxruntime.so"),
             FileSpec("runtime-$abi/libsherpa-onnx-jni.so", RUNTIME_ARCHIVE, 0L, "jniLibs/$abi/libsherpa-onnx-jni.so"),
@@ -166,7 +161,6 @@ object ModelStore {
         publish(id, State(false, 0, null))
     }
 
-    /** Downloads the official sherpa-onnx archive, checks its SHA-256, and unpacks just the files in [specs]. */
     private fun fetchFromArchive(c: Context, specs: List<FileSpec>, cancel: AtomicBoolean, onBytes: (Long) -> Unit) {
         val missing = specs.filter { !file(c, it.rel).exists() }
         if (missing.isEmpty()) return

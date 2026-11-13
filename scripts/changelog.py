@@ -29,7 +29,6 @@ FDROID_DIR = os.path.join(ROOT, "fastlane", "metadata", "android", "en-US", "cha
 FDROID_MAX_BYTES = 500
 ICT = timezone(timedelta(hours=7))
 
-# Commits that are not something a user would notice.
 NOISE = re.compile(
     r"^(Merge |Revert|Undo |Delete |Rename |Add files via upload|i looked |changelog:|Changelog|"
     r"Sync |CI|Dev Test|Analyzer|analyzer|Fix typos|Fix my ai|Remove (broken|unused|dead)|"
@@ -42,16 +41,13 @@ NOISE = re.compile(
     re.I,
 )
 
-
 def sh(*args):
     return subprocess.run(args, cwd=ROOT, check=True, capture_output=True, text=True).stdout
-
 
 def read_version():
     raw = open(os.path.join(ROOT, "version.txt")).read().strip()
     name, code = raw.split("+")
     return name.strip(), int(code)
-
 
 def write_version(name, code):
     open(os.path.join(ROOT, "version.txt"), "w").write(f"{name}+{code}\n")
@@ -61,14 +57,11 @@ def write_version(name, code):
     s = re.sub(r"(?m)^version: .*$", f"version: {semver}+{code}", s, count=1)
     open(p, "w").write(s)
 
-
 def next_code(code):
     return code + 1
 
-
 def utc(iso):
     return datetime.fromisoformat(iso).astimezone(timezone.utc)
-
 
 def read_base():
     """Newest release tag (v*) in this history; everything after it is new. None = no tag yet."""
@@ -78,7 +71,6 @@ def read_base():
         print("note: no release tag in this history, using the last 60 commits", file=sys.stderr)
         return None
 
-
 def commits_since(base):
     rng = f"{base}..HEAD" if base else "HEAD"
     out = sh("git", "log", "--no-merges", "--format=%h%x1f%aI%x1f%an%x1f%s", rng)
@@ -87,12 +79,9 @@ def commits_since(base):
         h, iso, an, subj = line.split("\x1f", 3)
         rows.append({"h": h, "t": utc(iso), "an": an, "subj": subj})
     if base:
-        # The dev and public histories run side by side, so BASE..HEAD also pulls in older copies of
-        # commits that were already released. Keep only commits made after BASE itself.
         cut = utc(sh("git", "log", "-1", "--format=%aI", base).strip())
         rows = [r for r in rows if r["t"] > cut]
     return rows if base else rows[:60]
-
 
 def tidy(subj):
     s = subj.strip()
@@ -105,7 +94,6 @@ def tidy(subj):
         s = s[:90].rsplit(" ", 1)[0].rstrip(",;: ") + "..."
     return s[:1].upper() + s[1:] if s else s
 
-
 def kind(text):
     low = text.lower()
     if re.search(r"\bfix(es|ed)?\b|\bbug\b|crash|no longer|stuck|flicker", low):
@@ -113,7 +101,6 @@ def kind(text):
     if re.search(r"^(add|added|new|live caption)\b|\bsupport\b", low):
         return "New"
     return "Changed"
-
 
 def build_items(rows):
     items, seen = [], set()
@@ -127,14 +114,11 @@ def build_items(rows):
         items.append({**r, "text": text, "kind": kind(text)})
     return items
 
-
 def fmt_time(t):
     return f"{t:%Y-%m-%d %H:%M} UTC | {t.astimezone(ICT):%H:%M} ICT"
 
-
 def fdroid_path(code):
     return os.path.join(FDROID_DIR, f"{code}.txt")
-
 
 def read_fdroid(code):
     """(header, bullets) of the existing F-Droid changelog for this versionCode, or None."""
@@ -145,7 +129,6 @@ def read_fdroid(code):
     if not lines:
         return None
     return lines[0], [l.lstrip("•-* \t").strip() for l in lines[1:]]
-
 
 def fdroid_text(name, head, items):
     header = f"v{name} ({head['t']:%Y-%m-%d})"
@@ -159,7 +142,6 @@ def fdroid_text(name, head, items):
         out += line
     return out + "\n"
 
-
 def write_fdroid(code, text):
     os.makedirs(FDROID_DIR, exist_ok=True)
     path = fdroid_path(code)
@@ -167,17 +149,14 @@ def write_fdroid(code, text):
     assert len(text.encode("utf-8")) <= FDROID_MAX_BYTES
     return path
 
-
 def write_release_notes(path, name, code, head, bullets):
     out = ["# Changelog", "", f"## {name}", ""] + [f"- {b}" for b in bullets] + [""]
     out += [f"Time snap: {fmt_time(head['t'])}  |  versionCode {code}  |  commit {head['h']}", ""]
     open(path, "w", encoding="utf-8").write("\n".join(out))
 
-
 def newest_commit():
     h, iso = sh("git", "log", "-1", "--format=%h%x1f%aI").strip().split("\x1f")
     return {"h": h, "t": utc(iso)}
-
 
 def main():
     ap = argparse.ArgumentParser()
@@ -210,7 +189,6 @@ def main():
             sys.exit("no F-Droid changelog for this versionCode, cannot write release notes")
         write_release_notes(a.release_notes, name, code, newest_commit(), existing[1])
         print("wrote", a.release_notes)
-
 
 if __name__ == "__main__":
     main()
