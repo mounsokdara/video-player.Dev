@@ -52,6 +52,15 @@ class AndroidBridge {
     } catch (_) {}
   }
 
+  static Future<Map<String, dynamic>> captionStyle() async {
+    try {
+      final r = await _ch.invokeMethod<Map<Object?, Object?>>('captionStyle');
+      return r == null ? <String, dynamic>{} : Map<String, dynamic>.from(r);
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+
   static Future<Map<String, dynamic>> liveCaptionStatus() async {
     try {
       final r = await _ch.invokeMethod<Map<Object?, Object?>>('liveCaptionStatus');
