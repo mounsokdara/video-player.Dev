@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:video_player_app/accessibility/live_caption/caption_editor.dart';
 import 'package:video_player_app/accessibility/live_caption/live_caption_controller.dart';
 import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/core/widgets.dart' show showAppSheet;
@@ -147,6 +148,18 @@ class CaptionFiles {
           onTap: () async {
             Navigator.pop(ctx);
             await exportCaptions(context, item);
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.edit_outlined),
+          title: const Text('Edit captions'),
+          subtitle: const Text('Fix the text and timing for this video'),
+          onTap: () async {
+            Navigator.pop(ctx);
+            if (!context.mounted) return;
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => CaptionEditorPage(item: item, onAction: onAction)),
+            );
           },
         ),
         ListTile(

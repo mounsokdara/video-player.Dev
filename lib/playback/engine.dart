@@ -341,8 +341,10 @@ class PlaybackEngine extends ChangeNotifier {
 
   Future<void> setSdrMode(bool sdr) async {
     _sdrMode = sdr;
-    appSettings.hdrOn = !sdr;
-    if (appSettings.rememberHdr) unawaited(appSettings.save());
+    if (_convert) {
+      appSettings.hdrOn = !sdr;
+      if (appSettings.rememberHdr) unawaited(appSettings.save());
+    }
     if (_mine) await _pushTuning();
     notifyListeners();
   }
