@@ -156,18 +156,6 @@ class AndroidBridge {
     }
   }
 
-  /// Lossless re-format into a regular MP4 (fixes 0:00 duration and no seeking).
-  /// Returns the new file path, or throws a message string on failure.
-  static Future<String> remuxVideo(String path) async {
-    try {
-      final out = await _ch.invokeMethod<String>('remuxVideo', {'path': path});
-      if (out == null || out.isEmpty) throw 'Could not reformat this video';
-      return out;
-    } on PlatformException catch (e) {
-      throw e.message ?? 'Could not reformat this video';
-    }
-  }
-
   /// Opens the system file picker and returns the chosen text file's content (null if cancelled).
   static Future<String?> pickTextFile() async {
     try {

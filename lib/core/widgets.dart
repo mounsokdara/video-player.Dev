@@ -379,18 +379,6 @@ Future<void> showItemsMenu(
           },
         ),
       ],
-      if (!many)
-        ListTile(
-          leading: const Icon(Icons.build_circle_outlined),
-          title: const Text('Fix video (reformat)'),
-          subtitle: const Text('Fixes 0:00 length and seeking. Saves a new copy'),
-          onTap: () async {
-            Navigator.pop(ctx);
-            await Future<void>.delayed(const Duration(milliseconds: 160));
-            if (!context.mounted) return;
-            await reformatVideo(context, items.first, onChanged);
-          },
-        ),
       ListTile(
         leading: const Icon(Icons.share_outlined),
         title: const Text('Share'),
@@ -732,40 +720,4 @@ Future<void> openPage(BuildContext context, String route, Widget Function() fall
   if (await AndroidBridge.openRoute(route)) return;
   if (!context.mounted) return;
   await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => fallback()));
-}
-
-
-/// Lossless re-format to a regular MP4 with a loading circle, then rescan so the new file shows up.
-Future<void> reformatVideo(BuildContext context, VideoItem item, VoidCallback onChanged) async {
-  showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => const PopScope(
-      canPop: false,
-      child: AlertDialog(
-        content: Row(
-          children: [
-            SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.8)),
-            SizedBox(width: 18),
-            Expanded(child: Text('Reformatting video...')),
-          ],
-        ),
-      ),
-    ),
-  );
-  String? out;
-  String? err;
-  try {
-    out = await AndroidBridge.remuxVideo(item.path);
-    await library.scan();
-  } catch (e) {
-    err = '$e';
-  }
-  if (!context.mounted) return;
-  Navigator.of(context, rootNavigator: true).pop();
-  onChanged();
-  final msg = err != null
-      ? 'Could not reformat this video. $err'
-      : 'Fixed. Saved as ${out!.split('/').last}';
-  SlideSnackBar.show(context, message: msg, behavior: SnackBarBehavior.floating);
 }
