@@ -219,7 +219,7 @@ class PlaybackEngine extends ChangeNotifier {
 
   Future<void> applyTempo({required double rate, required bool pitchShift}) async {
     DeveloperLog.player('tempo rate=$rate pitchShift=$pitchShift');
-    _rate = rate.clamp(0.25, 8.0).toDouble();
+    _rate = (rate.isFinite && rate > 0) ? rate : 1.0;
     _pitchShift = pitchShift;
     if (_mine) await _pushTempo();
   }
