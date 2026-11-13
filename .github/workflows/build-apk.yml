@@ -239,20 +239,6 @@ jobs:
         run: |
           echo "name=$(cut -d+ -f1 version.txt | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
           python3 scripts/changelog.py --release-notes release-notes.md
-          {
-            echo
-            echo "## Download"
-            echo
-            echo "| File | CPU | Pick it for |"
-            echo "| --- | --- | --- |"
-            echo "| \`VideoPlayer-universal.apk\` | universal | any phone, biggest file |"
-            echo "| \`VideoPlayer-arm64.apk\` | arm64 | most phones from 2017 and newer |"
-            echo "| \`VideoPlayer-arm32.apk\` | arm32 | old 32-bit phones |"
-            echo "| \`VideoPlayer-arm32_64.apk\` | arm32 + arm64 | both ARM types in one file |"
-            echo "| \`VideoPlayer-x64.apk\` | x64 | emulators, Chromebooks, Intel tablets |"
-            echo
-            echo "Files named \`com.mounsokdara.video_player_<versionCode>.apk\` are the F-Droid builds (one per CPU)."
-          } >> release-notes.md
           ls -lh dist
       - uses: softprops/action-gh-release@v2
         with:
