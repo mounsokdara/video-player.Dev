@@ -164,13 +164,29 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _refresh() async {
     if (_busy) return;
     _busy = true;
+    libraryScanning.value = true;
     try {
       await library.scan();
     } catch (e, s) {
       CrashLog.record('LIBRARY', '$e', s);
     }
+    libraryScanning.value = false;
     _busy = false;
     if (mounted) setState(() {});
+  }
+
+  Future<void> _refreshFromMenu() async {
+    menuRefreshing.value = true;
+    final started = DateTime.now();
+    await _refresh();
+    // Keep the circle up long enough to be seen on a fast scan.
+    final left = const Duration(milliseconds: 700) - DateTime.now().difference(started);
+    if (left > Duration.zero) await Future<void>.delayed(left);
+    menuRefreshing.value = false;
+    if (!mounted) return;
+    if (library.videos.isEmpty) {
+      SlideSnackBar.show(context, message: 'No video found on your device', behavior: SnackBarBehavior.floating);
+    }
   }
 
   List<VideoItem> get visible => library.sorted(sort, desc: sortDesc, query: query, filter: filter);
@@ -555,7 +571,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         CrashLog.record('EQ', '$e', s);
       }
     } else if (v == 'refresh') {
-      await _refresh();
+      await _refreshFromMenu();
     } else if (v == 'select') {
       setState(() => selecting = true);
     } else if (v == 'crash') {
@@ -683,7 +699,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       };
     }
 
-    final body = AnimatedSwitcher(
+    final bodyCore = AnimatedSwitcher(
       duration: const Duration(milliseconds: 280),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
@@ -700,6 +716,35 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         );
       },
       child: KeyedSubtree(key: ValueKey('tab-$current'), child: pageFor(current)),
+    );
+    final body = Stack(
+      fit: StackFit.expand,
+      children: [
+        bodyCore,
+        ValueListenableBuilder<bool>(
+          valueListenable: menuRefreshing,
+          builder: (context, on, _) => on
+              ? Positioned(
+                  top: 12,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Material(
+                        elevation: 3,
+                        shape: const CircleBorder(),
+                        color: scheme.surfaceContainerHigh,
+                        child: const Padding(
+                          padding: EdgeInsets.all(9),
+                          child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4)),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
     );
     final pad = SystemBars.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -1115,6 +1160,12 @@ class VideosHub extends StatelessWidget {
   }
 }
 
+/// True while any library scan started from the UI is running.
+final ValueNotifier<bool> libraryScanning = ValueNotifier<bool>(false);
+
+/// True while the Refresh menu item (not pull-to-refresh) is running, so a loading circle can show.
+final ValueNotifier<bool> menuRefreshing = ValueNotifier<bool>(false);
+
 class _EmptyLibrary extends StatelessWidget {
   const _EmptyLibrary({super.key, required this.onRefresh});
   final Future<void> Function() onRefresh;
@@ -1134,7 +1185,7 @@ class _EmptyLibrary extends StatelessWidget {
               Icon(Icons.movie_filter_outlined, size: 56, color: scheme.outline),
               const SizedBox(height: 12),
               Text(
-                granted ? 'No videos on this device' : 'Need storage access',
+                granted ? 'No video found on your device' : 'Need storage access',
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
                 textAlign: TextAlign.center,
               ),
@@ -1156,7 +1207,22 @@ class _EmptyLibrary extends StatelessWidget {
                   child: const Text('Grant access'),
                 )
               else
-                FilledButton(onPressed: onRefresh, child: const Text('Scan again')),
+                ValueListenableBuilder<bool>(
+                  valueListenable: libraryScanning,
+                  builder: (context, scanning, _) => FilledButton(
+                    onPressed: scanning ? null : onRefresh,
+                    child: scanning
+                        ? const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4)),
+                              SizedBox(width: 10),
+                              Text('Scanning...'),
+                            ],
+                          )
+                        : const Text('Scan again'),
+                  ),
+                ),
             ],
           ),
         ),
