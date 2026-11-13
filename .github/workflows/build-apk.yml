@@ -121,7 +121,15 @@ jobs:
       - name: Name + size
         run: |
           mkdir -p dist
-          if [ "${{ matrix.id }}" = "universal" ]; then N="com.mounsokdara.video_player.apk"; else N="com.mounsokdara.video_player-${{ matrix.id }}.apk"; fi
+          VER=$(cut -d+ -f1 version.txt | tr -d '[:space:]')
+          case "${{ matrix.id }}" in
+            arm64-v8a) CPU=arm64 ;;
+            armeabi-v7a) CPU=armv7 ;;
+            arm64-v8a_armeabi-v7a) CPU=arm64_armv7 ;;
+            x86_64) CPU=x86_64 ;;
+            *) CPU=universal ;;
+          esac
+          if [ "${{ matrix.id }}" = "universal" ]; then N="com.mounsokdara.video_player.apk"; else N="video_player_${VER}_${CPU}.apk"; fi
           cp build/app/outputs/flutter-apk/app-release.apk "dist/$N"
           echo "| ${{ matrix.id }} | \`$N\` | $(du -h "dist/$N" | cut -f1) |" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -238,10 +246,26 @@ jobs:
         run: |
           echo "name=$(cut -d+ -f1 version.txt | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
           python3 scripts/changelog.py --release-notes release-notes.md
+          VER=$(cut -d+ -f1 version.txt | tr -d '[:space:]')
+          {
+            echo
+            echo "## Download"
+            echo
+            echo "| File | CPU | Pick it for |"
+            echo "| --- | --- | --- |"
+            echo "| \`com.mounsokdara.video_player.apk\` | universal | any phone, biggest file |"
+            echo "| \`video_player_${VER}_arm64.apk\` | arm64 | most phones from 2017 and newer |"
+            echo "| \`video_player_${VER}_armv7.apk\` | armv7 | old 32-bit phones |"
+            echo "| \`video_player_${VER}_arm64_armv7.apk\` | arm64 + armv7 | both ARM types in one file |"
+            echo "| \`video_player_${VER}_x86_64.apk\` | x86_64 | emulators, Chromebooks, Intel tablets |"
+            echo
+            echo "Files named \`com.mounsokdara.video_player_<versionCode>.apk\` are the F-Droid builds (one per CPU)."
+          } >> release-notes.md
           ls -lh dist
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.name }}
+          target_commitish: ${{ github.sha }}
           name: Video Player v${{ steps.ver.outputs.name }}
           files: dist/*.apk
           fail_on_unmatched_files: true
