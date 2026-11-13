@@ -38,11 +38,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: universal,            platforms: "android-arm,android-arm64,android-x64", abis: "arm64-v8a armeabi-v7a x86_64" }
-          - { id: arm64-v8a,            platforms: "android-arm64",                         abis: "arm64-v8a" }
-          - { id: armeabi-v7a,          platforms: "android-arm",                           abis: "armeabi-v7a" }
-          - { id: arm64-v8a_armeabi-v7a, platforms: "android-arm,android-arm64",            abis: "arm64-v8a armeabi-v7a" }
-          - { id: x86_64,               platforms: "android-x64",                           abis: "x86_64" }
+          - { id: universal,            cpu: universal,  platforms: "android-arm,android-arm64,android-x64", abis: "arm64-v8a armeabi-v7a x86_64" }
+          - { id: arm64-v8a,            cpu: arm64,      platforms: "android-arm64",                         abis: "arm64-v8a" }
+          - { id: armeabi-v7a,          cpu: arm32,      platforms: "android-arm",                           abis: "armeabi-v7a" }
+          - { id: arm64-v8a_armeabi-v7a, cpu: arm32_64,   platforms: "android-arm,android-arm64",            abis: "arm64-v8a armeabi-v7a" }
+          - { id: x86_64,               cpu: x64,        platforms: "android-x64",                           abis: "x86_64" }
     steps:
       - uses: actions/checkout@v4
       - name: Download FFmpeg libs (decode-only)
@@ -78,7 +78,7 @@ jobs:
         run: |
           set +e
           VER=$(cut -d+ -f1 version.txt | tr -d '[:space:]')
-          flutter build apk --release --target-platform "${{ matrix.platforms }}" --dart-define=APP_VERSION="$VER" --dart-define=APP_BUILD="$(cut -d+ -f2 version.txt | tr -d '[:space:]')" 2>&1 | tee /tmp/build.log
+          flutter build apk --release --target-platform "${{ matrix.platforms }}" --dart-define=APP_VERSION="$VER" --dart-define=APP_CPU="${{ matrix.cpu }}" --dart-define=APP_BUILD="$(cut -d+ -f2 version.txt | tr -d '[:space:]')" 2>&1 | tee /tmp/build.log
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
             grep -n -E "^e: |error:|FAILURE|What went wrong|Execution failed|AAPT|not found|Unresolved|Could not|not supported" /tmp/build.log | head -15 | while IFS= read -r l; do echo "::error::${l:0:480}"; done
@@ -121,13 +121,7 @@ jobs:
       - name: Name + size
         run: |
           mkdir -p dist
-          case "${{ matrix.id }}" in
-            arm64-v8a) CPU=arm64 ;;
-            armeabi-v7a) CPU=arm32 ;;
-            arm64-v8a_armeabi-v7a) CPU=arm32_64 ;;
-            x86_64) CPU=x64 ;;
-            *) CPU=universal ;;
-          esac
+          CPU="${{ matrix.cpu }}"
           N="VideoPlayer-${CPU}.apk"
           cp build/app/outputs/flutter-apk/app-release.apk "dist/$N"
           echo "| ${{ matrix.id }} | \`$N\` | $(du -h "dist/$N" | cut -f1) |" >> "$GITHUB_STEP_SUMMARY"
