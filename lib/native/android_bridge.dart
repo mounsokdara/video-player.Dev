@@ -168,6 +168,15 @@ class AndroidBridge {
     }
   }
 
+  /// Opens the system file picker and returns the chosen text file's content (null if cancelled).
+  static Future<String?> pickTextFile() async {
+    try {
+      return await _ch.invokeMethod<String>('pickTextFile');
+    } on PlatformException catch (e) {
+      throw e.message ?? 'Could not read the file';
+    }
+  }
+
   static Future<bool> deletePath(String path) async {
     try {
       return await _ch.invokeMethod<bool>('deletePath', {'path': path}) ?? false;
