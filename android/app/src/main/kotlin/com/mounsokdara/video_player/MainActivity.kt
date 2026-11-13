@@ -197,6 +197,18 @@ open class MainActivity : FlutterActivity() {
                                 }
                             }
                         }
+                        "remuxVideo" -> {
+                            val path = call.argument<String>("path")
+                                ?: return@setMethodCallHandler result.error("ARG", "path", null)
+                            io.execute {
+                                try {
+                                    val out = com.mounsokdara.video_player.library.Remuxer.remux(path)
+                                    mainHandler.post { result.success(out) }
+                                } catch (t: Throwable) {
+                                    mainHandler.post { result.error("REMUX", t.message ?: t.javaClass.simpleName, null) }
+                                }
+                            }
+                        }
                         "deletePath" -> {
                             val path = call.argument<String>("path")
                                 ?: return@setMethodCallHandler result.error("ARG", "path", null)
