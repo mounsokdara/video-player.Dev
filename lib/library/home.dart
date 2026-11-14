@@ -9,6 +9,7 @@ import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/native/android_bridge.dart';
 import 'package:video_player_app/core/crash.dart';
 import 'package:video_player_app/core/insets.dart';
+import 'package:video_player_app/library/entry.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/library/paste_dialog.dart';
 import 'package:video_player_app/main.dart';
@@ -374,10 +375,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final items = library.videos
         .where((v) => selected.contains(v.id) && !folders.any((f) => v.path.startsWith('$f/')))
         .toList();
-    if (items.isEmpty && folders.isEmpty) return;
+    final loose = selected
+        .where((id) => FileSystemEntity.isFileSync(id) && library.videos.every((v) => v.id != id) && !folders.any((f) => id.startsWith('$f/')))
+        .toList();
+    if (items.isEmpty && folders.isEmpty && loose.isEmpty) return;
+    final fileCount = items.length + loose.length;
     final what = [
       if (folders.isNotEmpty) '${folders.length} folder${folders.length == 1 ? '' : 's'}',
-      if (items.isNotEmpty) '${items.length} video${items.length == 1 ? '' : 's'}',
+      if (fileCount > 0) '$fileCount ${loose.isEmpty ? 'video' : 'file'}${fileCount == 1 ? '' : 's'}',
     ].join(' and ');
     final ok = !appSettings.confirmDelete ||
         await confirm(
@@ -388,6 +393,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (ok != true) return;
     var done = true;
     for (final f in folders) {
+      if (!await library.deletePath(f)) done = false;
+    }
+    for (final f in loose) {
       if (!await library.deletePath(f)) done = false;
     }
     if (items.isNotEmpty && !await library.deleteVideos(items)) done = false;
@@ -1484,124 +1492,67 @@ class FoldersHub extends StatelessWidget {
                   },
                 );
               }
-              final e = ents[i - 1];
-              final name = p.basename(e.path);
-              final isDir = e is Directory;
-              if (!isDir && !looksLikeVideo(e.path)) {
-                Future<void> openUnsupported() async {
-                  final ok = await AndroidBridge.openWithOtherApp(e.path);
-                  if (!ok && context.mounted) {
-                    SlideSnackBar.show(context, message: 'No app found to open this file', behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2));
-                  }
+              final entry = Entry(ents[i - 1], parent: path);
+              bool isOn() => entry.isFolder ? _folderOn(entry.path) : selected.contains(entry.selectionId);
+              void toggle() {
+                if (entry.isFolder) {
+                  onToggleFolder?.call(entry.path);
+                } else {
+                  onToggleSelect(entry.item!);
                 }
+              }
 
-                return Opacity(
-                  opacity: 0.55,
-                  child: ListTile(
-                    leading: const SizedBox(width: 40, height: 40, child: Icon(Icons.insert_drive_file_outlined)),
-                    title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text('${formatBytes((e as File).existsSync() ? e.lengthSync() : 0)} · Unsupported file'),
-                    onTap: () => openUnsupported(),
-                    onLongPress: () => showFolderEntryMenu(
-                      context,
-                      path: e.path,
-                      isDir: false,
-                      fileLabel: 'File',
-                      openLabel: 'Open with another app',
-                      onChanged: () => onRefresh(),
-                      onOpen: () => openUnsupported(),
-                    ),
-                  ),
-                );
-              }
-              VideoItem? video;
-              if (!isDir) {
-                for (final v in library.videos) {
-                  if (v.path == e.path) video = v;
+              Future<void> open() async {
+                switch (entry.kind) {
+                  case EntryKind.folder:
+                    onPath(entry.path, [...folderTrail, entry.path]);
+                  case EntryKind.video:
+                    final playlist = ents.whereType<File>().where((f) => looksLikeVideo(f.path)).map((f) => Entry(f, parent: path).item!).toList();
+                    await onOpen(entry.item!, playlist: playlist);
+                  case EntryKind.other:
+                    await openInOtherApp(context, entry.path);
                 }
-                video ??= VideoItem(
-                  id: e.path,
-                  path: e.path,
-                  title: name,
-                  folder: path,
-                  size: (e as File).existsSync() ? e.lengthSync() : 0,
-                  modified: e.statSync().modified,
-                );
               }
-              return ListTile(
+
+              final tile = ListTile(
                 leading: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
                     onSelectMode?.call();
-                    if (isDir) {
-                      onToggleFolder?.call(e.path);
-                    } else if (video != null) {
-                      onToggleSelect(video);
-                    }
+                    toggle();
                   },
-                  child: isDir
-                      ? const SizedBox(width: 40, height: 40, child: Icon(Icons.folder))
-                      : SizedBox(width: 56, height: 36, child: video != null ? VideoThumb(item: video, radius: 6) : const Icon(Icons.movie_outlined)),
+                  child: switch (entry.kind) {
+                    EntryKind.folder => const SizedBox(width: 40, height: 40, child: Icon(Icons.folder)),
+                    EntryKind.video => SizedBox(width: 56, height: 36, child: VideoThumb(item: entry.item!, radius: 6)),
+                    EntryKind.other => const SizedBox(width: 40, height: 40, child: Icon(Icons.insert_drive_file_outlined)),
+                  },
                 ),
-                title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: isDir ? const Text('Folder') : Text(formatBytes(video?.size ?? 0)),
-                selected: isDir ? selecting && _folderOn(e.path) : video != null && selected.contains(video.id),
-                trailing: selecting
-                    ? Checkbox(
-                        value: isDir ? _folderOn(e.path) : video != null && selected.contains(video.id),
-                        onChanged: (_) {
-                          if (isDir) {
-                            onToggleFolder?.call(e.path);
-                          } else if (video != null) {
-                            onToggleSelect(video);
-                          }
-                        },
-                      )
-                    : null,
+                title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(entry.subtitle),
+                selected: selecting && isOn(),
+                trailing: selecting ? Checkbox(value: isOn(), onChanged: (_) => toggle()) : null,
                 onLongPress: () {
-                  if (isDir) {
+                  if (entry.kind == EntryKind.video) {
+                    onHoldVideo(entry.item!);
+                  } else {
                     showFolderEntryMenu(
                       context,
-                      path: e.path,
-                      isDir: true,
+                      path: entry.path,
+                      kind: entry.kind,
                       onChanged: () => onRefresh(),
-                      onOpen: () => onPath(e.path, [...folderTrail, e.path]),
+                      onOpen: open,
                     );
-                    return;
                   }
-                  if (video != null) onHoldVideo(video);
                 },
                 onTap: () {
                   if (selecting) {
-                    if (isDir) {
-                      onToggleFolder?.call(e.path);
-                    } else if (video != null) {
-                      onToggleSelect(video);
-                    }
-                    return;
-                  }
-                  if (isDir) {
-                    onPath(e.path, [...folderTrail, e.path]);
-                  } else if (video != null) {
-                    final vids = ents.whereType<File>().where((f) => looksLikeVideo(f.path)).map((f) {
-                      VideoItem? found;
-                      for (final v in library.videos) {
-                        if (v.path == f.path) found = v;
-                      }
-                      return found ??
-                          VideoItem(
-                            id: f.path,
-                            path: f.path,
-                            title: p.basename(f.path),
-                            folder: path,
-                            size: f.lengthSync(),
-                            modified: f.statSync().modified,
-                          );
-                    }).toList();
-                    onOpen(video, playlist: vids);
+                    toggle();
+                  } else {
+                    open();
                   }
                 },
               );
+              return entry.kind == EntryKind.other ? Opacity(opacity: 0.55, child: tile) : tile;
             },
           ),
           ),
