@@ -32,26 +32,61 @@ jobs:
           gh api -X PATCH "repos/$REPO" -F private=false --jq '"private=\(.private)"'
           sleep 5
 
-      - name: Start Build APK
+      - name: Start or re-run Build APK
         id: start
         env:
           BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          gh workflow run build-apk.yml --repo "$REPO" --ref "$BRANCH"
-          id=""
-          for i in $(seq 1 30); do
-            sleep 5
-            id=$(gh api "repos/$REPO/actions/runs?event=workflow_dispatch&branch=$BRANCH&created=>=$since" \
-              --jq '.workflow_runs | map(select(.name == "Build APK")) | sort_by(.created_at) | last | .id // empty')
-            [ -n "$id" ] && break
-          done
-          [ -n "$id" ] || { echo "::error::Build run did not appear"; exit 1; }
+          # Latest Build APK run for this exact commit (push run, earlier dispatch, ...)
+          read -r id status conclusion attempt < <(gh api "repos/$REPO/actions/runs?head_sha=$SHA&per_page=50" \
+            --jq '[.workflow_runs[] | select(.name == "Build APK")] | sort_by(.created_at) | last
+                  | if . == null then "none none none 0" else "\(.id) \(.status) \(.conclusion // "none") \(.run_attempt)" end')
+          echo "Existing run for $SHA: id=$id status=$status conclusion=$conclusion attempt=$attempt"
+
+          dispatch_new() {
+            local since; since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh workflow run build-apk.yml --repo "$REPO" --ref "$BRANCH"
+            id=""
+            for i in $(seq 1 30); do
+              sleep 5
+              id=$(gh api "repos/$REPO/actions/runs?event=workflow_dispatch&branch=$BRANCH&created=>=$since" \
+                --jq '.workflow_runs | map(select(.name == "Build APK")) | sort_by(.created_at) | last | .id // empty')
+              [ -n "$id" ] && break
+            done
+            [ -n "$id" ] || { echo "::error::Build run did not appear"; exit 1; }
+            echo "Started new run $id"
+          }
+
+          if [ "$id" = none ]; then
+            dispatch_new
+          elif [ "$status" != completed ]; then
+            echo "Already running, waiting for it"
+          elif [ "$conclusion" = success ] && [ "$EVENT" = push ]; then
+            echo "Same commit already built successfully, nothing to do"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ "$conclusion" = success ]; then
+            dispatch_new
+          else
+            echo "Same commit finished as $conclusion, re-running failed jobs"
+            if gh run rerun "$id" --failed --repo "$REPO"; then
+              for i in $(seq 1 30); do
+                sleep 5
+                now=$(gh api "repos/$REPO/actions/runs/$id" --jq .run_attempt)
+                [ "$now" -gt "$attempt" ] && break
+              done
+            else
+              echo "Re-run not possible, starting a new run instead"
+              dispatch_new
+            fi
+          fi
           echo "run=$id" >> "$GITHUB_OUTPUT"
           echo "Build run: https://github.com/$REPO/actions/runs/$id"
 
       - name: Wait for Build APK
+        if: steps.start.outputs.skip != 'true'
         env:
           RUN: ${{ steps.start.outputs.run }}
         run: |
