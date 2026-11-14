@@ -184,16 +184,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   Future<void> _refreshPull() => _refresh(notify: true);
 
-  Future<void> _refreshFromMenu() async {
-    menuRefreshing.value = true;
-    final started = DateTime.now();
-    await _refresh();
-    final left = const Duration(milliseconds: 700) - DateTime.now().difference(started);
-    if (left > Duration.zero) await Future<void>.delayed(left);
-    menuRefreshing.value = false;
-    _notifyNoVideos();
-  }
-
   List<VideoItem> get visible => library.sorted(sort, desc: sortDesc, query: query, filter: filter);
 
   List<String> get tabs => appSettings.visibleTabs;
@@ -576,7 +566,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         CrashLog.record('EQ', '$e', s);
       }
     } else if (v == 'refresh') {
-      await _refreshFromMenu();
+      await LibraryRefresh.pullDown();
     } else if (v == 'select') {
       setState(() => selecting = true);
     } else if (v == 'crash') {
@@ -704,7 +694,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       };
     }
 
-    final bodyCore = AnimatedSwitcher(
+    final body = AnimatedSwitcher(
       duration: const Duration(milliseconds: 280),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
@@ -721,35 +711,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         );
       },
       child: KeyedSubtree(key: ValueKey('tab-$current'), child: pageFor(current)),
-    );
-    final body = Stack(
-      fit: StackFit.expand,
-      children: [
-        bodyCore,
-        ValueListenableBuilder<bool>(
-          valueListenable: menuRefreshing,
-          builder: (context, on, _) => on
-              ? Positioned(
-                  top: 12,
-                  left: 0,
-                  right: 0,
-                  child: IgnorePointer(
-                    child: Center(
-                      child: Material(
-                        elevation: 3,
-                        shape: const CircleBorder(),
-                        color: scheme.surfaceContainerHigh,
-                        child: const Padding(
-                          padding: EdgeInsets.all(9),
-                          child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4)),
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
-      ],
     );
     final pad = SystemBars.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -1166,8 +1127,6 @@ class VideosHub extends StatelessWidget {
 }
 
 final ValueNotifier<bool> libraryScanning = ValueNotifier<bool>(false);
-
-final ValueNotifier<bool> menuRefreshing = ValueNotifier<bool>(false);
 
 class _EmptyLibrary extends StatelessWidget {
   const _EmptyLibrary({super.key, required this.onRefresh});
