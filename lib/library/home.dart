@@ -1382,6 +1382,22 @@ class FoldersHub extends StatelessWidget {
                       onTap: () => onPath(v.path, [v.path]),
                     ),
                   ),
+                FutureBuilder<String?>(
+                  future: appDataRoot,
+                  builder: (context, snap) {
+                    final root = snap.data;
+                    if (root == null) return const SizedBox.shrink();
+                    return Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.folder_special_outlined),
+                        title: const Text('App data'),
+                        subtitle: Text(root),
+                        trailing: _pasteHere(root),
+                        onTap: () => onPath(root, [root]),
+                      ),
+                    );
+                  },
+                ),
                 const SizedBox(height: 12),
                 Text('Libraries', style: TextStyle(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
