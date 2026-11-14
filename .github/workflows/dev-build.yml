@@ -170,15 +170,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
-      - name: Wait while a Build APK run of this commit is still running
-        env:
-          SHA: ${{ github.sha }}
+      - name: Wait while any Build APK run is still running
         run: |
           [ -n "$GH_TOKEN" ] || { echo "::error::SYNC_TOKEN missing"; exit 1; }
-          # Going private mid-build would make that build fail on billing
+          # Going private mid-build would make that build fail on billing (any commit, not only this one)
           end=$((SECONDS + 5400))
           while [ "$SECONDS" -lt "$end" ]; do
-            n=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&per_page=50" \
+            n=$(gh api "repos/$REPO/actions/runs?per_page=30" \
               --jq '[.workflow_runs[] | select(.name == "Build APK" and .status != "completed")] | length') || n=0
             [ "$n" = 0 ] && break
             echo "$(date -u +%T) $n Build APK run(s) still running, keeping the repo public"
