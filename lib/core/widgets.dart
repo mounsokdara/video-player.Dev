@@ -357,6 +357,9 @@ Future<void> showItemsMenu(
   final single = total == 1;
   final many = !single;
   final hasVideos = all.isNotEmpty;
+  // Folders and files picked together: Share / Bookmark / Pin only make sense for videos, so they switch off.
+  final mixed = folders.isNotEmpty && (direct.isNotEmpty || files.isNotEmpty);
+  final videoActions = hasVideos && !mixed;
   final size = all.fold<int>(0, (n, v) => n + v.size);
   final entryPaths = [...folders, ...files, ...direct.map((e) => e.path)];
   final firstPath = folders.isNotEmpty ? folders.first : (files.isNotEmpty ? files.first : direct.first.path);
@@ -441,7 +444,7 @@ Future<void> showItemsMenu(
         },
       ),
       ListTile(
-        enabled: hasVideos,
+        enabled: videoActions,
         leading: const Icon(Icons.share_outlined),
         title: const Text('Share'),
         onTap: () async {
@@ -450,7 +453,7 @@ Future<void> showItemsMenu(
         },
       ),
       ListTile(
-        enabled: hasVideos,
+        enabled: videoActions,
         leading: Icon(allBookmarked ? Icons.bookmark : Icons.bookmark_outline),
         title: Text(allBookmarked ? 'Remove bookmark' : 'Bookmark'),
         onTap: () {
@@ -469,7 +472,7 @@ Future<void> showItemsMenu(
         },
       ),
       ListTile(
-        enabled: hasVideos,
+        enabled: videoActions,
         leading: Icon(allPinned ? Icons.push_pin : Icons.push_pin_outlined),
         title: Text(allPinned ? 'Unpin' : 'Pin'),
         onTap: () {
