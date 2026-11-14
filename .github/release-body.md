@@ -9,4 +9,5 @@
 - Ungreyed HDR/SDR Chips
 - Any playback speed allowed
 - Fix corrupted strip at the top or bottom of some videos
-- Loading circle stays visible; "no video found" message
+- Improve refresh button
+- Bugs fixes
