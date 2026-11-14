@@ -151,7 +151,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       await library.requestPermissions();
       if (appSettings.scanOnStart || appSettings.autoRefresh || !spinner) {
         await library.scan();
-        _notifyNoVideos();
       }
     } catch (e, s) {
       error = '$e';
@@ -165,7 +164,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void _notifyNoVideos() {
     if (!mounted || library.videos.isNotEmpty) return;
     if (!(library.allFiles || library.permissionReady)) return;
-    SlideSnackBar.show(context, message: 'No video found', behavior: SnackBarBehavior.floating);
+    SlideSnackBar.show(context, message: 'No video found during scan', behavior: SnackBarBehavior.floating);
   }
 
   Future<void> _refresh({bool notify = false}) async {
