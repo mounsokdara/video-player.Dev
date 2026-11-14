@@ -238,7 +238,6 @@ jobs:
         id: ver
         run: |
           echo "name=$(cut -d+ -f1 version.txt | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
-          python3 scripts/changelog.py --release-notes .github/release-body.md
           ls -lh dist
       - uses: softprops/action-gh-release@v2
         with:
