@@ -545,7 +545,7 @@ class LibraryService {
   Future<bool> deletePath(String path) async {
     if (!await requireAllFilesForOperation()) return false;
     final ok = await AndroidBridge.deletePath(path);
-    videos.removeWhere((v) => v.path == path);
+    videos.removeWhere((v) => v.path == path || v.path.startsWith('$path/'));
     _rebuildFolders();
     return ok;
   }

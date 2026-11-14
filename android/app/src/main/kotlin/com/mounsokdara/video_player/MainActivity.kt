@@ -514,6 +514,15 @@ open class MainActivity : FlutterActivity() {
     private fun tryFileDelete(file: File): Boolean {
         return try {
             if (!file.exists()) return true
+            if (file.isDirectory) {
+                val inside = file.walkBottomUp().filter { it.isFile }.map { it.absolutePath }.toList()
+                val removed = file.deleteRecursively()
+                try {
+                    if (inside.isNotEmpty()) MediaScannerConnection.scanFile(this, inside.toTypedArray(), null, null)
+                } catch (_: Exception) {
+                }
+                return removed || !file.exists()
+            }
             if (file.delete()) {
                 try {
                     MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf("video/*"), null)

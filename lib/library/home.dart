@@ -334,11 +334,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         .toList();
     setState(() {
       selecting = true;
-      if (ids.isEmpty) return;
-      final allOn = ids.every(selected.contains);
-      if (allOn) {
+      if (selected.contains(folderPath)) {
+        selected.remove(folderPath);
         selected.removeAll(ids);
       } else {
+        selected.add(folderPath);
         selected.addAll(ids);
       }
     });
@@ -370,11 +370,27 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _deleteSelected() async {
-    final items = library.videos.where((v) => selected.contains(v.id)).toList();
-    if (items.isEmpty) return;
-    final ok = !appSettings.confirmDelete || await confirm(context, 'Delete ${items.length} videos?', 'This cannot be undone.');
+    final folders = selected.where(FileSystemEntity.isDirectorySync).toList();
+    final items = library.videos
+        .where((v) => selected.contains(v.id) && !folders.any((f) => v.path.startsWith('$f/')))
+        .toList();
+    if (items.isEmpty && folders.isEmpty) return;
+    final what = [
+      if (folders.isNotEmpty) '${folders.length} folder${folders.length == 1 ? '' : 's'}',
+      if (items.isNotEmpty) '${items.length} video${items.length == 1 ? '' : 's'}',
+    ].join(' and ');
+    final ok = !appSettings.confirmDelete ||
+        await confirm(
+          context,
+          'Delete $what?',
+          folders.isEmpty ? 'This cannot be undone.' : 'Folders are deleted with everything inside them. This cannot be undone.',
+        );
     if (ok != true) return;
-    final done = await library.deleteVideos(items);
+    var done = true;
+    for (final f in folders) {
+      if (!await library.deletePath(f)) done = false;
+    }
+    if (items.isNotEmpty && !await library.deleteVideos(items)) done = false;
     if (!done && mounted) showAllFilesFailed(context, 'Delete');
     setState(() {
       selected.clear();
@@ -391,6 +407,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   List<VideoItem> _selectedVideos() {
     final out = <VideoItem>[];
     for (final id in selected) {
+      if (FileSystemEntity.isDirectorySync(id)) continue;
       VideoItem? found;
       for (final v in library.videos) {
         if (v.id == id || v.path == id) found = v;
@@ -436,7 +453,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       onChanged: () {
         if (!mounted) return;
         setState(() {
-          selected.removeWhere((id) => library.videos.every((v) => v.id != id && v.path != id));
+          selected.removeWhere((id) => !FileSystemEntity.isDirectorySync(id) && library.videos.every((v) => v.id != id && v.path != id));
           if (selected.isEmpty) selecting = false;
         });
       },
@@ -1275,8 +1292,7 @@ class FoldersHub extends StatelessWidget {
   final Future<void> Function() onRefresh;
 
   bool _folderOn(String folderPath) {
-    final ids = library.videos.where((v) => v.folder == folderPath || v.path.startsWith('$folderPath/')).map((v) => v.id);
-    return ids.isNotEmpty && ids.every(selected.contains);
+    return selected.contains(folderPath);
   }
 
   Widget? _pasteHere(String dir) {
