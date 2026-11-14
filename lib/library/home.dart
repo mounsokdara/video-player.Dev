@@ -1386,6 +1386,12 @@ class FoldersHub extends StatelessWidget {
                             onChanged: (_) => onToggleFolder?.call(f.path),
                           )
                         : _pasteHere(f.path),
+                    onLongPress: selecting
+                        ? () async {
+                            if (!_folderOn(f.path)) onToggleFolder?.call(f.path);
+                            await onSelectionHold?.call();
+                          }
+                        : null,
                     onTap: () => selecting ? onToggleFolder?.call(f.path) : onPath(f.path, [f.path]),
                   ),
               ]),
@@ -1513,8 +1519,12 @@ class FoldersHub extends StatelessWidget {
                 subtitle: Text(entry.subtitle),
                 selected: selecting && isOn(),
                 trailing: selecting ? Checkbox(value: isOn(), onChanged: (_) => toggle()) : null,
-                onLongPress: () {
-                  if (entry.kind == EntryKind.video) {
+                onLongPress: () async {
+                  if (selecting && entry.kind != EntryKind.video) {
+                    // Multi-select: hold adds this folder/file and opens the selection menu for everything selected.
+                    if (!isOn()) toggle();
+                    await onSelectionHold?.call();
+                  } else if (entry.kind == EntryKind.video) {
                     onHoldVideo(entry.item!);
                   } else {
                     showFolderEntryMenu(
