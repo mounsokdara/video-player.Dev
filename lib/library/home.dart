@@ -151,6 +151,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       await library.requestPermissions();
       if (appSettings.scanOnStart || appSettings.autoRefresh || !spinner) {
         await library.scan();
+        _notifyNoVideos();
       }
     } catch (e, s) {
       error = '$e';
@@ -161,7 +162,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (mounted) setState(() => loading = false);
   }
 
-  Future<void> _refresh() async {
+  void _notifyNoVideos() {
+    if (!mounted || library.videos.isNotEmpty) return;
+    if (!(library.allFiles || library.permissionReady)) return;
+    SlideSnackBar.show(context, message: 'No video found', behavior: SnackBarBehavior.floating);
+  }
+
+  Future<void> _refresh({bool notify = false}) async {
     if (_busy) return;
     _busy = true;
     libraryScanning.value = true;
@@ -173,7 +180,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     libraryScanning.value = false;
     _busy = false;
     if (mounted) setState(() {});
+    if (notify) _notifyNoVideos();
   }
+
+  Future<void> _refreshPull() => _refresh(notify: true);
 
   Future<void> _refreshFromMenu() async {
     menuRefreshing.value = true;
@@ -182,10 +192,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final left = const Duration(milliseconds: 700) - DateTime.now().difference(started);
     if (left > Duration.zero) await Future<void>.delayed(left);
     menuRefreshing.value = false;
-    if (!mounted) return;
-    if (library.videos.isEmpty) {
-      SlideSnackBar.show(context, message: 'No video found on your device', behavior: SnackBarBehavior.floating);
-    }
+    _notifyNoVideos();
   }
 
   List<VideoItem> get visible => library.sorted(sort, desc: sortDesc, query: query, filter: filter);
@@ -486,7 +493,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           }),
           onSelectMode: () => setState(() => selecting = true),
           onToggleMaster: _toggleMasterVisible,
-          onRefresh: _refresh,
+          onRefresh: _refreshPull,
           overflow: _overflowItems(includeSelect: true),
           onOverflow: _onOverflow,
           filter: filter,
@@ -519,7 +526,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           onDeleteSelected: _deleteSelected,
           overflow: _overflowItems(includeSelect: false),
           onOverflow: _onOverflow,
-          onRefresh: _refresh,
+          onRefresh: _refreshPull,
         ),
       'settings' => MoreHub(onChanged: widget.onSettingsChanged),
       _ => const SizedBox.shrink(),
@@ -636,7 +643,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               onDeleteSelected: _deleteSelected,
               overflow: _overflowItems(includeSelect: false),
               onOverflow: _onOverflow,
-              onRefresh: _refresh,
+              onRefresh: _refreshPull,
             ),
           );
         case 'settings':
@@ -673,7 +680,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             }),
             onSelectMode: () => setState(() => selecting = true),
             onToggleMaster: _toggleMasterVisible,
-            onRefresh: _refresh,
+            onRefresh: _refreshPull,
             overflow: _overflowItems(includeSelect: true),
             onOverflow: _onOverflow,
             filter: filter,
