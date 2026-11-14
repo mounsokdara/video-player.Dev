@@ -150,7 +150,7 @@ def write_fdroid(code, text):
     return path
 
 def write_release_notes(path, name, code, head, bullets):
-    out = ["# Changelog", "", f"## {name}", ""] + [f"- {b}" for b in bullets] + [""]
+    out = ["# Changelog", "", f"## v{name}", ""] + [f"- {b}" for b in bullets] + [""]
     out += [f"Time snap: {fmt_time(head['t'])}  |  versionCode {code}  |  commit {head['h']}", ""]
     open(path, "w", encoding="utf-8").write("\n".join(out))
 

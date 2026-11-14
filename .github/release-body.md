@@ -10,3 +10,5 @@
 - Any playback speed allowed
 - Fix corrupted strip at the top or bottom of some videos
 - Loading circle stays visible; "no video found" message
+
+Time snap: 2026-11-14 00:02 UTC | 07:02 ICT  |  versionCode 14  |  commit 28fc575
