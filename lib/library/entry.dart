@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/library/library.dart';
+import 'package:video_player_app/main.dart' show library;
 import 'package:video_player_app/native/android_bridge.dart';
 
 /// What a row in the Folders list is. Every per-kind difference (labels, icon,
