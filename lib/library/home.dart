@@ -32,6 +32,15 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final _snackHost = GlobalKey();
+  // Bumped on every setState so pushed routes (hidden tabs) rebuild with the shell's state.
+  final _rebuild = ValueNotifier<int>(0);
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _rebuild.value++;
+  }
+
   int tab = 0;
 
   int _tabDir = 1;
@@ -81,6 +90,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       PlaybackSession.controller?.removeListener(_onSessionTick);
     } catch (_) {}
     searchCtrl.dispose();
+    _rebuild.dispose();
     super.dispose();
   }
 
@@ -476,81 +486,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   void _openHiddenTab(String id) {
-    final dest = switch (id) {
-      'videos' => VideosHub(
-          loading: loading,
-          layout: layout,
-          sort: sort,
-          sortDesc: sortDesc,
-          query: query,
-          searching: searching,
-          searchCtrl: searchCtrl,
-          selecting: selecting,
-          selected: selected,
-          items: visible,
-          onSearch: (_) {
-            Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => SearchPage(onOpen: _open),
-            ));
-          },
-          onQuery: (v) => setState(() => query = v),
-          onLayout: (v) => setState(() => layout = v),
-          onSort: _sortSheet,
-          onOpen: _open,
-          onToggleSelect: _toggleSelect,
-          onHold: (item) => _holdVideo(item, folderActions: false),
-          onSelectionHold: () => _openSelectionMenu(folderActions: false),
-          onShareSelected: _shareSelected,
-          onDeleteSelected: _deleteSelected,
-          onClearSelect: () => setState(() {
-            selecting = false;
-            selected.clear();
-          }),
-          onSelectMode: () => setState(() => selecting = true),
-          onToggleMaster: _toggleMasterVisible,
-          onRefresh: _refreshPull,
-          overflow: _overflowItems(includeSelect: true, current: 'videos'),
-          onOverflow: _onOverflow,
-          filter: filter,
-          onFilter: (v) => setState(() => filter = v),
-        ),
-      'folders' => FoldersHub(
-          loading: loading,
-          folderPath: folderPath,
-          folderTrail: folderTrail,
-          onPath: (path, trail) => setState(() {
-            folderPath = path;
-            folderTrail
-              ..clear()
-              ..addAll(trail);
-          }),
-          onOpen: _open,
-          onToggleSelect: _toggleSelect,
-          onHoldVideo: (item) => _holdVideo(item, folderActions: true),
-          onSelectionHold: () => _openSelectionMenu(folderActions: true),
-          selecting: selecting,
-          selected: selected,
-          onSelectMode: () => setState(() => selecting = true),
-          onToggleMaster: _toggleMasterFolder,
-          onToggleFolder: _toggleFolder,
-          onPasteTo: _paste,
-          onClearSelect: () => setState(() {
-            selecting = false;
-            selected.clear();
-          }),
-          onShareSelected: _shareSelected,
-          onDeleteSelected: _deleteSelected,
-          overflow: _overflowItems(includeSelect: false, current: 'folders'),
-          onOverflow: _onOverflow,
-          onRefresh: _refreshPull,
-        ),
-      'settings' => MoreHub(onChanged: widget.onSettingsChanged),
-      _ => const SizedBox.shrink(),
-    };
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => Scaffold(
-        body: dest,
-        floatingActionButton: id == 'folders' ? _pasteFab(forceFolders: true) : null,
+      builder: (_) => ValueListenableBuilder<int>(
+        valueListenable: _rebuild,
+        builder: (_, __, ___) => Scaffold(
+          body: _pageFor(id, pushed: true),
+          floatingActionButton: id == 'folders' ? _pasteFab(forceFolders: true) : null,
+        ),
       ),
     ));
   }
@@ -635,14 +577,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final size = MediaQuery.sizeOf(context);
-    final wide = size.width >= 840;
-    final current = tabs.isEmpty ? 'videos' : tabs[safeTab];
-
-    Widget pageFor(String id) {
+  /// The one place a tab page is built. The tab bar and the pushed (hidden-tab) route both use it.
+  Widget _pageFor(String id, {bool pushed = false}) {
       switch (id) {
         case 'folders':
           return PopScope(
@@ -690,7 +626,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               }),
               onShareSelected: _shareSelected,
               onDeleteSelected: _deleteSelected,
-              overflow: _overflowItems(includeSelect: false),
+              overflow: _overflowItems(includeSelect: false, current: pushed ? 'folders' : null),
               onOverflow: _onOverflow,
               onRefresh: _refreshPull,
             ),
@@ -730,13 +666,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onSelectMode: () => setState(() => selecting = true),
             onToggleMaster: _toggleMasterVisible,
             onRefresh: _refreshPull,
-            overflow: _overflowItems(includeSelect: true),
+            overflow: _overflowItems(includeSelect: true, current: pushed ? 'videos' : null),
             onOverflow: _onOverflow,
             filter: filter,
             onFilter: (v) => setState(() => filter = v),
           );
       }
     }
+
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 840;
+    final current = tabs.isEmpty ? 'videos' : tabs[safeTab];
+
+    Widget pageFor(String id) => _pageFor(id);
 
     NavigationDestination dest(String id) {
       return switch (id) {
@@ -1299,6 +1245,16 @@ class FoldersHub extends StatelessWidget {
   final Future<void> Function(String)? onOverflow;
   final Future<void> Function() onRefresh;
 
+  /// Storage roots show their name ("Internal shared storage"), not the last path segment ("0").
+  String _titleFor(String path) {
+    if (path == appDataPath) return 'App data';
+    for (final v in library.volumes) {
+      if (v.path == path) return v.description;
+    }
+    final base = p.basename(path);
+    return base.isEmpty ? path : base;
+  }
+
   bool _folderOn(String folderPath) {
     return selected.contains(folderPath);
   }
@@ -1447,7 +1403,7 @@ class FoldersHub extends StatelessWidget {
                   onLongPress: onSelectionHold,
                   child: Text('${selected.length} selected'),
                 )
-              : Text(p.basename(path).isEmpty ? path : p.basename(path)),
+              : Text(_titleFor(path)),
           actions: [
             if (selecting)
               IconButton(onPressed: onClearSelect, icon: const Icon(Icons.close), tooltip: 'Cancel')
