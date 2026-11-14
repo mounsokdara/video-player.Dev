@@ -678,17 +678,19 @@ Future<void> showFolderEntryMenu(
   required bool isDir,
   required VoidCallback onChanged,
   VoidCallback? onOpen,
+  String fileLabel = 'Video',
+  String? openLabel,
 }) async {
   final scheme = Theme.of(context).colorScheme;
   final name = path.split(RegExp(r'[/\\]')).last;
   await showAppSheet<void>(
     context: context,
     children: (ctx) => [
-      ListTile(title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text(isDir ? 'Folder' : 'Video')),
+      ListTile(title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text(isDir ? 'Folder' : fileLabel)),
       if (onOpen != null)
         ListTile(
           leading: const Icon(Icons.open_in_new),
-          title: Text(isDir ? 'Open' : 'Play'),
+          title: Text(openLabel ?? (isDir ? 'Open' : 'Play')),
           onTap: () {
             Navigator.pop(ctx);
             onOpen();
@@ -732,7 +734,7 @@ Future<void> showFolderEntryMenu(
         title: Text('Delete', style: TextStyle(color: scheme.error)),
         onTap: () async {
           Navigator.pop(ctx);
-          final ok = !appSettings.confirmDelete || await confirm(context, 'Delete ${isDir ? 'folder' : 'video'}?', name);
+          final ok = !appSettings.confirmDelete || await confirm(context, 'Delete ${isDir ? 'folder' : fileLabel.toLowerCase()}?', name);
           if (ok == true) {
             final done = await library.deletePath(path);
             if (!done && context.mounted) showAllFilesFailed(context, 'Delete');

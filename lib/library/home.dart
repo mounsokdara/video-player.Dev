@@ -1488,18 +1488,29 @@ class FoldersHub extends StatelessWidget {
               final name = p.basename(e.path);
               final isDir = e is Directory;
               if (!isDir && !looksLikeVideo(e.path)) {
+                Future<void> openUnsupported() async {
+                  final ok = await AndroidBridge.openWithOtherApp(e.path);
+                  if (!ok && context.mounted) {
+                    SlideSnackBar.show(context, message: 'No app found to open this file', behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2));
+                  }
+                }
+
                 return Opacity(
                   opacity: 0.55,
                   child: ListTile(
                     leading: const SizedBox(width: 40, height: 40, child: Icon(Icons.insert_drive_file_outlined)),
                     title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text('${formatBytes((e as File).existsSync() ? e.lengthSync() : 0)} · Unsupported file'),
-                    onTap: () async {
-                      final ok = await AndroidBridge.openWithOtherApp(e.path);
-                      if (!ok && context.mounted) {
-                        SlideSnackBar.show(context, message: 'No app found to open this file', behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2));
-                      }
-                    },
+                    onTap: () => openUnsupported(),
+                    onLongPress: () => showFolderEntryMenu(
+                      context,
+                      path: e.path,
+                      isDir: false,
+                      fileLabel: 'File',
+                      openLabel: 'Open with another app',
+                      onChanged: () => onRefresh(),
+                      onOpen: () => openUnsupported(),
+                    ),
                   ),
                 );
               }
