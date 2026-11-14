@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.5
+## v1.0.5
 
 - Edit captions in the app: text, timing, add, delete
 - Caption text follows the system caption preferences
