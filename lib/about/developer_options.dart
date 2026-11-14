@@ -26,6 +26,7 @@ final _options = <_DevOption>[
   _DevOption('Log gesture events', 'Pinch, seek, brightness, volume and tap gesture events', (s) => s.logGestureEvents, (s, v) => s.logGestureEvents = v),
   _DevOption('Log lifecycle events', 'App/player resume, pause and background transitions', (s) => s.logLifecycleEvents, (s, v) => s.logLifecycleEvents = v),
   _DevOption('Show Unsupported File', 'List files that are not videos (greyed out) in the Folders tab', (s) => s.showUnsupportedFiles, (s, v) => s.showUnsupportedFiles = v),
+  _DevOption('Show App data', 'Add the app\'s own data folder to the Folders tab (browse, rename, delete)', (s) => s.showAppData, (s, v) => s.showAppData = v),
 ];
 
 class DeveloperOptionsSection extends StatefulWidget {

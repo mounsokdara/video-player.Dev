@@ -1338,7 +1338,8 @@ class FoldersHub extends StatelessWidget {
                       onTap: () => onPath(v.path, [v.path]),
                     ),
                   ),
-                FutureBuilder<String?>(
+                if (appSettings.showAppData)
+                  FutureBuilder<String?>(
                   future: appDataRoot,
                   builder: (context, snap) {
                     final root = snap.data;
