@@ -1,9 +1,4 @@
-name: Dev build (public window)
-
-# Every commit to main: 1. make this repo public  2. run Build APK and wait  3. make it private again.
-# Needs the SYNC_TOKEN secret (admin on this repo). Kept out of the twin sync via .syncignore.
-# Add [skip ci] to a commit message to skip it.
-
+name: Private Repo Auto Rebuild Payment Failed
 on:
   push:
     branches: [main]
