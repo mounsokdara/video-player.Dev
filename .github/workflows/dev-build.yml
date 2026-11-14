@@ -1,0 +1,81 @@
+name: Dev build (public window)
+
+# Every commit to main: 1. make this repo public  2. run Build APK and wait  3. make it private again.
+# Needs the SYNC_TOKEN secret (admin on this repo). Kept out of the twin sync via .syncignore.
+# Add [skip ci] to a commit message to skip it.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: dev-build
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+  REPO: ${{ github.repository }}
+
+jobs:
+  build:
+    name: Public, build, wait
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Make this repo public
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::Add the SYNC_TOKEN secret"; exit 1; }
+          gh api -X PATCH "repos/$REPO" -F private=false --jq '"private=\(.private)"'
+          sleep 5
+
+      - name: Start Build APK
+        id: start
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run build-apk.yml --repo "$REPO" --ref "$BRANCH"
+          id=""
+          for i in $(seq 1 30); do
+            sleep 5
+            id=$(gh api "repos/$REPO/actions/runs?event=workflow_dispatch&branch=$BRANCH&created=>=$since" \
+              --jq '.workflow_runs | map(select(.name == "Build APK")) | sort_by(.created_at) | last | .id // empty')
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::Build run did not appear"; exit 1; }
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+          echo "Build run: https://github.com/$REPO/actions/runs/$id"
+
+      - name: Wait for Build APK
+        env:
+          RUN: ${{ steps.start.outputs.run }}
+        run: |
+          set -euo pipefail
+          while true; do
+            read -r status conclusion < <(gh api "repos/$REPO/actions/runs/$RUN" --jq '"\(.status) \(.conclusion // "none")"')
+            echo "$(date -u +%T) $status $conclusion"
+            if [ "$status" = completed ]; then
+              [ "$conclusion" = success ] || { echo "::error::Build APK finished: $conclusion"; exit 1; }
+              break
+            fi
+            sleep 30
+          done
+
+  make-private:
+    name: Set repo back to private
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Make this repo private
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::SYNC_TOKEN missing"; exit 1; }
+          gh api -X PATCH "repos/$REPO" -F private=true --jq '"private=\(.private)"'
+          sleep 3
+          [ "$(gh api "repos/$REPO" --jq .private)" = true ] || { echo "::error::Repo is still public"; exit 1; }
