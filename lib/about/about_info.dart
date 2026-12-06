@@ -18,6 +18,13 @@ class AboutInfo {
   static const releasesUrl = '$repoUrl/releases';
   static const issuesUrl = '$repoUrl/issues';
 
+  static const applicationId = 'com.mounsokdara.video_player';
+  /// F-Droid package page. [lang] is a language code such as en, de, fr.
+  static String fdroidPackageUrl(String lang) {
+    final code = lang.trim().isEmpty ? 'en' : lang.trim().split(RegExp(r'[_-]')).first.toLowerCase();
+    return 'https://f-droid.org/$code/packages/$applicationId/';
+  }
+
   static const authorRole = 'Lead Developer';
 
   static const supportUrl = 'https://github.com/sponsors/$githubLogin';
