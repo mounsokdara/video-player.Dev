@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.5.1
+
+## Fixed:
+- Seeking near the end no longer jumps to "finished" early (was cutting the last ~0.8s)
+- Opening a video from another app a second time (content:// VIEW/SEND) works again without copying to cache
+
 ## v1.0.5
 
 ## Added:

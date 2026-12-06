@@ -1,0 +1,3 @@
+v1.0.5.1
+• Fix seek near end skipping the last ~0.8s of video
+• Fix opening a video from another app a second time (content URI)

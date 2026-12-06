@@ -706,6 +706,25 @@ open class MainActivity : FlutterActivity() {
             else -> intent.data
         }
         if (uri == null) return
+        // Keep the temporary read grant from the sender for this activity instance.
+        // Without this, a second VIEW/SEND while we are already running often fails
+        // with SecurityException when MediaExtractor re-opens the content:// URI.
+        try {
+            val flags = intent.flags and
+                (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            if (flags != 0 && "content".equals(uri.scheme, ignoreCase = true)) {
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: SecurityException) {
+                    // Not persistable (typical for plain VIEW/SEND). Temporary grant is enough.
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: Exception) {
+        }
         val path = resolveUri(uri)
         if (path != null) {
             pendingOpen = path

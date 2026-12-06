@@ -212,7 +212,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
     _lastOpenPath = item.path;
     _lastOpenAt = now;
-    if (!File(item.path).existsSync()) {
+    // content:// (and http/https) come from other apps via VIEW/SEND. They are not
+    // local File paths — File.existsSync is always false for them. Skip the missing
+    // check so a second (or first) open-from-another-app works without a disk copy.
+    final isRemoteOrContent = item.path.startsWith('content:') ||
+        item.path.startsWith('http:') ||
+        item.path.startsWith('https:') ||
+        item.path.startsWith('android.resource:');
+    if (!isRemoteOrContent && !File(item.path).existsSync()) {
       library.forgetMissing(item.path);
       if (mounted) {
         setState(() {});

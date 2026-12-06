@@ -832,12 +832,16 @@ class NativePlayer(
     }
 
     private fun doSeek(target: Long, wantAccurate: Boolean) {
-        if (opened && durationUs > 0 && target >= durationUs - 800_000L) {
+        // Only treat a seek as "to the end" when the target is at or past duration.
+        // The old "within 800ms of end → seekToEnd()" path was a seek bug: it skipped
+        // the last ~0.8s of video/audio and made the player look like it was trimming
+        // the file. Near-end seeks now use an accurate extractor seek instead.
+        if (opened && durationUs > 0 && target >= durationUs) {
             seekToEnd()
             return
         }
         val accurate = wantAccurate || (durationUs > 0 && target >= durationUs - 4_000_000L)
-        val t = target
+        val t = target.coerceAtMost(if (durationUs > 0) durationUs - 1 else target)
         atEnd = false
         pausedUs = t
         skipBeforeUs = if (accurate) t else Long.MIN_VALUE
