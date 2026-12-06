@@ -456,7 +456,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final dismissThresholdY = screen.height - (settledH * 0.4);
 
     if (!_multi && fromPos.dy >= dismissThresholdY) {
-      _pauseForPark();
+      // Dismiss is UI-only: do not pause. Audio and media session keep running.
       final targetY = screen.height + 20;
       setState(() {
         _parked = false;

@@ -32,6 +32,10 @@ class PlaybackSession {
   static List<VideoItem> playlist = [];
   static int index = 0;
   static bool keepAlive = false;
+  /// When true, the in-app mini-player overlay is hidden while the session
+  /// (and background audio / notification) remains active. Cleared when a
+  /// new item is opened or the full player is shown again.
+  static bool hideMiniPlayer = false;
   static bool transferring = false;
   static bool replacing = false;
   static double speed = 1;
@@ -182,6 +186,7 @@ class PlaybackSession {
     PlaybackSession.speed = speed;
     PlaybackSession.aspect = aspect;
     keepAlive = true;
+    hideMiniPlayer = false;
     _endedLatch = false;
     _failStreak = 0;
     _listen();

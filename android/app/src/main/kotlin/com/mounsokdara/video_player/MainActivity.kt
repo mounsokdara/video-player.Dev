@@ -715,22 +715,27 @@ open class MainActivity : FlutterActivity() {
         }
     }
 
+    /**
+     * Resolve an incoming URI for playback without writing any bytes to the app's
+     * cache or temporary storage. content:// and similar URIs are passed through so
+     * the native engine can re-query the originating app on every read (MediaExtractor
+     * already supports contentResolver-backed sources). file:// stays a plain path.
+     * This keeps residual data off the device and treats the origin app as the
+     * authoritative stream source.
+     */
     private fun resolveUri(uri: Uri): String? {
-        if (uri.scheme == "file") return uri.path
-        if (uri.scheme == "content") {
-            queryDisplayName(uri)?.let { name ->
-                val cached = File(cacheDir, name)
-                try {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        cached.outputStream().use { input.copyTo(it) }
-                    }
-                    return cached.absolutePath
-                } catch (_: Exception) {
-                }
+        when (uri.scheme) {
+            "file" -> return uri.path
+            "content", "android.resource" -> {
+                // Prefer the full URI string so NativePlayer.attach can call
+                // setDataSource(context, uri). No disk copy.
+                return uri.toString()
             }
-            if (uri.path != null && File(uri.path!!).exists()) return uri.path
+            else -> {
+                if (uri.path != null && File(uri.path!!).exists()) return uri.path
+                return uri.toString()
+            }
         }
-        return uri.path
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -1139,9 +1144,12 @@ open class MainActivity : FlutterActivity() {
         return true
     }
 
-    /** Returns "started", "permission" (unknown-sources screen opened) or "failed". */
+    /** Returns "started", "permission" (unknown-sources screen opened) or "failed".
+     *  F-Droid builds never request the package-installer / unknown-apps permission. */
     private fun installApk(path: String?): String {
         if (path == null) return "failed"
+        // F-Droid channel must never request installer permission.
+        if (BuildConfig.isFdroid) return "failed"
         return try {
             // Only files inside our own cache/updates folder may be handed to the installer.
             val dir = File(cacheDir, "updates").canonicalFile

@@ -1873,13 +1873,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       case 'cast':
         await _simple('Cast', 'Use Android wireless display / Cast from the system quick settings.');
       case 'delete':
+        // Delete only removes the library/history entry. Active playback must
+        // continue uninterrupted (no stop/pause/reset of the media session).
         final ok = await confirm(context, 'Delete this video?', item.title);
         if (ok) {
           final done = await library.deleteVideos([item]);
           if (!done && mounted) showAllFilesFailed(context, 'Delete');
-          PlaybackSession.keepAlive = false;
+          // Do not touch PlaybackSession.keepAlive, do not stop the engine,
+          // and do not pop the player route — the user is still watching.
           widget.onChanged();
-          if (mounted) Navigator.pop(context);
         }
       case 'bookmark':
         _toggleBookmark();
