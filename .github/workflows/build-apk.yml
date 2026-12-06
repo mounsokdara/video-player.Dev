@@ -79,7 +79,7 @@ jobs:
         run: |
           set +e
           VER=$(cut -d+ -f1 version.txt | tr -d '[:space:]')
-          flutter build apk --release --target-platform "${{ matrix.platforms }}" --dart-define=APP_VERSION="$VER" --dart-define=APP_CPU="${{ matrix.cpu }}" --dart-define=APP_BUILD="$(cut -d+ -f2 version.txt | tr -d '[:space:]')" 2>&1 | tee /tmp/build.log
+          flutter build apk --release --flavor github --target-platform "${{ matrix.platforms }}" --dart-define=APP_VERSION="$VER" --dart-define=APP_CPU="${{ matrix.cpu }}" --dart-define=APP_BUILD="$(cut -d+ -f2 version.txt | tr -d '[:space:]')" 2>&1 | tee /tmp/build.log
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
             grep -n -E "^e: |error:|FAILURE|What went wrong|Execution failed|AAPT|not found|Unresolved|Could not|not supported" /tmp/build.log | head -15 | while IFS= read -r l; do echo "::error::${l:0:480}"; done
@@ -87,7 +87,7 @@ jobs:
           exit $code
       - name: Only the expected CPU libraries are inside
         run: |
-          got=$(unzip -Z1 build/app/outputs/flutter-apk/app-release.apk 'lib/*' | cut -d/ -f2 | sort -u | tr '\n' ' ')
+          got=$(unzip -Z1 build/app/outputs/flutter-apk/app-github-release.apk 'lib/*' | cut -d/ -f2 | sort -u | tr '\n' ' ')
           want=$(echo "${{ matrix.abis }}" | tr ' ' '\n' | sort -u | tr '\n' ' ')
           echo "libs: $got"
           [ "$got" = "$want" ] || { echo "::error::APK has [$got] but ${{ matrix.id }} must have [$want]"; exit 1; }
@@ -95,7 +95,7 @@ jobs:
         run: |
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
           rm -rf /tmp/dex && mkdir -p /tmp/dex
-          unzip -q -o build/app/outputs/flutter-apk/app-release.apk 'classes*.dex' -d /tmp/dex
+          unzip -q -o build/app/outputs/flutter-apk/app-github-release.apk 'classes*.dex' -d /tmp/dex
           found=0
           for f in /tmp/dex/classes*.dex; do
             "$DEXDUMP" "$f" | grep -oE "com/google/android/play/[A-Za-z0-9_/$]+" | sort -u | head -20 > /tmp/play.txt
@@ -107,7 +107,7 @@ jobs:
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           want_name="$(cut -d+ -f1 version.txt | tr -d '[:space:]')_${{ matrix.cpu }}"
           want_code=$(cut -d+ -f2 version.txt | tr -d '[:space:]')
-          out=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk | grep -m1 "^package:")
+          out=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-github-release.apk | grep -m1 "^package:")
           echo "$out"
           echo "$out" | grep -q "versionName='$want_name'" && echo "$out" | grep -q "versionCode='$want_code'" || { echo "::error::APK version does not match version.txt ($want_name+$want_code)"; exit 1; }
       - name: Sign + verify APK (apksigner v1/v2/v3)
@@ -117,14 +117,22 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           OUTDIR=build/app/outputs/flutter-apk
-          KS_FILE=android/app/upload-keystore.jks bash scripts/sign-apk.sh "$OUTDIR/app-release.apk" "$OUTDIR/app-release-signed.apk" | tee sign.log
-          mv -f "$OUTDIR/app-release-signed.apk" "$OUTDIR/app-release.apk"
+          KS_FILE=android/app/upload-keystore.jks bash scripts/sign-apk.sh "$OUTDIR/app-github-release.apk" "$OUTDIR/app-github-release-signed.apk" | tee sign.log
+          mv -f "$OUTDIR/app-github-release-signed.apk" "$OUTDIR/app-github-release.apk"
       - name: Name + size
         run: |
           mkdir -p dist
-          CPU="${{ matrix.cpu }}"
-          N="com.mounsokdara.video_player-${CPU}.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/$N"
+          VER=$(cut -d+ -f1 version.txt | tr -d '[:space:]')
+          # map matrix.cpu to the Architecture label used in the required pattern
+          case "${{ matrix.cpu }}" in
+            arm64) ARCH=arm64 ;;
+            arm32) ARCH=armeabi ;;
+            arm32_64) ARCH=arm32_64 ;;
+            x64) ARCH=x86_64 ;;
+            *) ARCH="${{ matrix.cpu }}" ;;
+          esac
+          N="Video_Player_${VER}_${ARCH}_b-Github.apk"
+          cp build/app/outputs/flutter-apk/app-github-release.apk "dist/$N"
           echo "| ${{ matrix.id }} | \`$N\` | $(du -h "dist/$N" | cut -f1) |" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -178,7 +186,7 @@ jobs:
         run: |
           export PUB_CACHE="$FD_APP/.pub-cache"
           bash scripts/patch-jni-build-id.sh
-          "$FD_FLUTTER/bin/flutter" build apk --release --split-per-abi --target-platform ${{ matrix.platform }} \
+          "$FD_FLUTTER/bin/flutter" build apk --release --flavor fdroid --split-per-abi --target-platform ${{ matrix.platform }} \
             --dart-define=FDROID=true --dart-define=APP_VERSION=$(cut -d+ -f1 version.txt) --dart-define=APP_BUILD=$(cut -d+ -f2 version.txt | tr -d '[:space:]')
       - name: Check versionCode and that no runner path leaked into the app
         working-directory: /home/vagrant/build/com.mounsokdara.video_player
@@ -186,7 +194,7 @@ jobs:
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           base=$(cut -d+ -f2 version.txt | tr -d '[:space:]')
           want=$(( base * 10 + ${{ matrix.digit }} ))
-          A=build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk
+          A=build/app/outputs/flutter-apk/app-${{ matrix.abi }}-fdroid-release.apk
           out=$("$AAPT" dump badging "$A" | grep -m1 "^package:")
           echo "$out"
           echo "$out" | grep -q "versionCode='$want'" || { echo "::error::expected versionCode $want"; exit 1; }
@@ -207,11 +215,19 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          D=build/app/outputs/flutter-apk; A=$D/app-${{ matrix.abi }}-release.apk
+          D=build/app/outputs/flutter-apk; A=$D/app-${{ matrix.abi }}-fdroid-release.apk
           KS_FILE=/tmp/upload-keystore.jks bash scripts/sign-apk.sh "$A" "$D/signed.apk"
           base=$(cut -d+ -f2 version.txt | tr -d '[:space:]')
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp "$D/signed.apk" "$GITHUB_WORKSPACE/dist/com.mounsokdara.video_player_$(( base * 10 + ${{ matrix.digit }} )).apk"
+          VER=$(cut -d+ -f1 version.txt | tr -d '[:space:]')
+          case "${{ matrix.abi }}" in
+            arm64-v8a) ARCH=arm64 ;;
+            armeabi-v7a) ARCH=armeabi ;;
+            x86_64) ARCH=x86_64 ;;
+            *) ARCH="${{ matrix.abi }}" ;;
+          esac
+          N="Video_Player_${VER}_${ARCH}_b-F-Droid.apk"
+          cp "$D/signed.apk" "$GITHUB_WORKSPACE/dist/$N"
           rm -f /tmp/upload-keystore.jks
       - uses: actions/upload-artifact@v4
         with:

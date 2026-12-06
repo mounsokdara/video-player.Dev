@@ -140,11 +140,11 @@ val archLabel = mapOf(
 )
 android.applicationVariants.configureEach {
     val variant = this
-    val flavorName = variant.flavorName // "github" or "fdroid"
-    val channelLabel = when (flavorName) {
-        "fdroid" -> "F-Droid"
-        else -> "Github"
-    }
+    // Keep versionCodeOverride for split-per-abi / F-Droid builds.
+    // Do NOT set outputFileName here — Flutter's "build apk" step looks for the
+    // standard name (app-*-release.apk) and fails if Gradle renames the file.
+    // Final APK naming (Video_Player_[Version]_[Architecture]_b-[Channel]) is
+    // applied in the CI workflow after the Flutter build succeeds.
     variant.outputs.forEach { output ->
         val out = output as ApkVariantOutputImpl
         val abiFilter = output.filters.find { it.filterType == "ABI" }?.identifier
@@ -152,11 +152,6 @@ android.applicationVariants.configureEach {
         if (abiVersionCode != null) {
             out.versionCodeOverride = variant.versionCode * 10 + abiVersionCode
         }
-        // Required pattern: Video_Player_[Version]_[Architecture]_b-[Channel]
-        // e.g. Video_Player_1.0.5_arm64_b-Github
-        val arch = archLabel[abiFilter] ?: (appCpu.ifEmpty { "universal" })
-        val ver = appVersionName
-        out.outputFileName = "Video_Player_${ver}_${arch}_b-${channelLabel}.apk"
     }
 }
 
