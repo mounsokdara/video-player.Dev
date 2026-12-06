@@ -252,6 +252,14 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
 
         <activity
+            android:name=".accessibility.livecaption.aimodeltranscribe.importmodel.ImportActivity"
+            android:exported="false"
+            android:label="Import AI model"
+            android:launchMode="standard"
+            android:theme="@android:style/Theme.Black"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
+
+        <activity
             android:name=".accessibility.livecaption.aimodeltranscribe.settings.SettingsActivity"
             android:exported="false"
             android:label="@string/ai_model_settings_title"
