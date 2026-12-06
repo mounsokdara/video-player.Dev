@@ -8,10 +8,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val versionParts = rootProject.projectDir.parentFile.resolve("version.txt").readText().trim().split("+")
-require(versionParts.size == 2) { "version.txt must look like 1.0.2.1+5" }
-val appVersionName = versionParts[0].trim()
-val appVersionCode = versionParts[1].trim().toInt()
+// Hard-coded so the version is always applied as 1.0.5.1+15
+val appVersionName = "1.0.5.1"
+val appVersionCode = 15
 // CI sets APP_CPU for the GitHub release APKs so the package versionName shows the build type (1.0.5_arm64).
 val appCpu = (System.getenv("APP_CPU") ?: "").trim()
 val packageVersionName = if (appCpu.isEmpty()) appVersionName else "${appVersionName}_$appCpu"

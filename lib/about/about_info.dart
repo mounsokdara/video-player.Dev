@@ -3,8 +3,8 @@ class AboutInfo {
 
   static const name = 'Video Player';
   static const author = 'Moun Sokdara';
-  static const displayVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.0.0');
-  static const buildNumber = String.fromEnvironment('APP_BUILD', defaultValue: '');
+  static const displayVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.5.1');
+  static const buildNumber = String.fromEnvironment('APP_BUILD', defaultValue: '15');
   static const cpu = String.fromEnvironment('APP_CPU', defaultValue: '');
   static const displayVersionWithCpu = cpu == '' ? displayVersion : '${displayVersion}_$cpu';
   static const displayVersionWithCode =
