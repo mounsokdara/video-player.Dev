@@ -18,6 +18,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:video_player_app/native/android_bridge.dart';
 import 'package:video_player_app/core/crash.dart';
+import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/core/developer_log.dart';
 import 'package:video_player_app/player/hud.dart';
 import 'package:video_player_app/core/insets.dart';
@@ -37,10 +38,21 @@ part 'player_gestures.dart';
 part 'player_sheets.dart';
 
 class PlayerPage extends StatefulWidget {
-  const PlayerPage({super.key, required this.playlist, required this.index, required this.onChanged});
+  const PlayerPage({
+    super.key,
+    required this.playlist,
+    required this.index,
+    required this.onChanged,
+    this.externalViewer = false,
+    this.onExternalExit,
+  });
   final List<VideoItem> playlist;
   final int index;
   final VoidCallback onChanged;
+  /// True when hosted by [PlayerViewerActivity] (opened from another app).
+  final bool externalViewer;
+  /// Called instead of a normal Navigator.pop when [externalViewer] is true.
+  final Future<void> Function()? onExternalExit;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -800,6 +812,22 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   void _armMiniThenPop() {
     if (_handedOff) return;
     _handedOff = true;
+    // External open (VIEW/SEND): leave the other app, do not show library home.
+    if (widget.externalViewer) {
+      PlaybackSession.keepAlive = false;
+      final exit = widget.onExternalExit;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (exit != null) {
+          await exit();
+        } else {
+          try {
+            await PlaybackSession.stop();
+          } catch (_) {}
+          await AndroidBridge.finishViewer();
+        }
+      });
+      return;
+    }
     final want = appSettings.inAppMiniplayer || appSettings.backgroundPlay;
     var keep = false;
     try {
@@ -1878,7 +1906,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
         final ok = await confirm(context, 'Delete this video?', item.title);
         if (ok) {
           final done = await library.deleteVideos([item]);
-          if (!done && mounted) showAllFilesFailed(context, 'Delete');
+          if (!done && mounted) {
+            showAllFilesFailed(context, 'Delete');
+          } else if (mounted) {
+            SlideSnackBar.show(
+              context,
+              message: 'Deleted',
+              behavior: SnackBarBehavior.floating,
+            );
+          }
           // Do not touch PlaybackSession.keepAlive, do not stop the engine,
           // and do not pop the player route — the user is still watching.
           widget.onChanged();

@@ -1,3 +1,4 @@
+import 'package:video_player_app/player/viewer_shell.dart';
 import 'dart:async';
 
 import 'package:dynamic_color/dynamic_color.dart';
@@ -115,6 +116,8 @@ class _VideoPlayerAppState extends State<VideoPlayerApp> with WidgetsBindingObse
         return const SystemBarSafeZone(child: ChangelogPage());
       case '/console':
         return const ConsolePage();
+      case '/viewer':
+        return const ViewerShell();
       default:
         return standaloneSettingsPage(route, _settingsChanged);
     }
@@ -157,6 +160,14 @@ class _VideoPlayerAppState extends State<VideoPlayerApp> with WidgetsBindingObse
                 MaterialPageRoute<void>(
                   settings: const RouteSettings(name: '/pick'),
                   builder: (_) => const VideoPickerPage(),
+                ),
+              ];
+            }
+            if (name == '/viewer' || name.endsWith('/viewer')) {
+              return [
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/viewer'),
+                  builder: (_) => const ViewerShell(),
                 ),
               ];
             }

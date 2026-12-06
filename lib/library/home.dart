@@ -420,7 +420,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (!await library.deletePath(f)) done = false;
     }
     if (items.isNotEmpty && !await library.deleteVideos(items)) done = false;
-    if (!done && mounted) showAllFilesFailed(context, 'Delete');
+    if (!done && mounted) {
+      showAllFilesFailed(context, 'Delete');
+    } else if (mounted) {
+      SlideSnackBar.show(
+        context,
+        message: 'Deleted $what',
+        behavior: SnackBarBehavior.floating,
+      );
+    }
     setState(() {
       selected.clear();
       selecting = false;

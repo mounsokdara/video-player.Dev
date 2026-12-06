@@ -46,6 +46,23 @@ class AndroidBridge {
     return _captionEvents!;
   }
 
+
+  /// "launcher" = normal app icon launch; "external" = opened from another app (VIEW/SEND).
+  static Future<String> launchState() async {
+    try {
+      return await _ch.invokeMethod<String>('launchState') ?? 'launcher';
+    } catch (_) {
+      return 'launcher';
+    }
+  }
+
+  /// Finish the standalone PlayerViewerActivity and return to the other app.
+  static Future<void> finishViewer() async {
+    try {
+      await _ch.invokeMethod<bool>('finishViewer');
+    } catch (_) {}
+  }
+
   static Future<bool> openWithOtherApp(String path) async {
     try {
       return await _ch.invokeMethod<bool>('openWithOtherApp', {'path': path}) ?? false;

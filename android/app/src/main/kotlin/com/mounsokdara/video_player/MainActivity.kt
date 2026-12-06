@@ -182,6 +182,11 @@ open class MainActivity : FlutterActivity() {
                 try {
                     if (appNative.handleLocal(call.method, call, result)) return@setMethodCallHandler
                     when (call.method) {
+                        "launchState" -> result.success(launchState())
+                        "finishViewer" -> {
+                            finishViewer()
+                            result.success(true)
+                        }
                         "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                         "installApk" -> result.success(installApk(call.argument<String>("path")))
                         "openWithOtherApp" -> result.success(openWithOtherApp(call.argument<String>("path")))
@@ -693,7 +698,22 @@ open class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun handleIncoming(intent: Intent?) {
+    /** Launch state for Flutter: "launcher" (normal) or "external" (opened from another app). */
+    open fun launchState(): String = "launcher"
+
+    /** Finish this activity when the external viewer is closed (returns to the other app). */
+    fun finishViewer() {
+        try {
+            finishAndRemoveTask()
+        } catch (_: Exception) {
+            try {
+                finish()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+        private fun handleIncoming(intent: Intent?) {
         if (intent == null) return
         val uri: Uri? = when (intent.action) {
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data

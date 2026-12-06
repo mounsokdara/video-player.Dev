@@ -1,0 +1,109 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+
+import 'package:video_player_app/core/models.dart';
+import 'package:video_player_app/core/slide_snackbar.dart';
+import 'package:video_player_app/library/library.dart';
+import 'package:video_player_app/native/android_bridge.dart';
+import 'package:video_player_app/playback/session.dart';
+import 'package:video_player_app/player/player.dart';
+import 'package:video_player_app/player/player_route.dart';
+
+/// Host for [PlayerViewerActivity]: no library home, only the player.
+/// Back / exit finishes the Android activity so the other app is shown again.
+class ViewerShell extends StatefulWidget {
+  const ViewerShell({super.key});
+
+  @override
+  State<ViewerShell> createState() => _ViewerShellState();
+}
+
+class _ViewerShellState extends State<ViewerShell> {
+  StreamSubscription<Map<String, dynamic>>? _events;
+  bool _opened = false;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _events = AndroidBridge.events().listen(_onEvent);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _consumePending());
+  }
+
+  @override
+  void dispose() {
+    _events?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _consumePending() async {
+    final path = await AndroidBridge.pendingOpen();
+    if (path != null && path.isNotEmpty && mounted) {
+      await _openPath(path);
+    }
+  }
+
+  void _onEvent(Map<String, dynamic> e) {
+    if (e['type'] == 'open') {
+      final path = e['path'] as String?;
+      if (path != null) unawaited(_openPath(path));
+    }
+  }
+
+  Future<void> _openPath(String path) async {
+    if (!looksLikeVideo(path)) {
+      if (mounted) {
+        SlideSnackBar.show(context, message: 'That file is not a playable video', behavior: SnackBarBehavior.floating);
+      }
+      await _exit();
+      return;
+    }
+    final content = path.startsWith('content:');
+    final item = VideoItem(
+      id: path,
+      path: path,
+      title: content ? 'Imported video' : p.basename(path),
+      folder: content ? 'Imported' : p.dirname(path),
+      size: content ? 0 : (File(path).existsSync() ? File(path).lengthSync() : 0),
+      modified: DateTime.now(),
+    );
+    if (!mounted) return;
+    _opened = true;
+    await Navigator.of(context).pushReplacement(
+      PlayerSlideRoute(
+        page: PlayerPage(
+          playlist: [item],
+          index: 0,
+          onChanged: () {},
+          externalViewer: true,
+          onExternalExit: _exit,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _exit() async {
+    if (_closing) return;
+    _closing = true;
+    try {
+      await PlaybackSession.stop();
+    } catch (_) {}
+    await AndroidBridge.finishViewer();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: scheme.surface,
+      body: Center(
+        child: _opened
+            ? const SizedBox.shrink()
+            : CircularProgressIndicator(color: scheme.primary),
+      ),
+    );
+  }
+}
