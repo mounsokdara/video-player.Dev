@@ -9,6 +9,9 @@ class AboutInfo {
   static const displayVersionWithCpu = cpu == '' ? displayVersion : '${displayVersion}_$cpu';
   static const displayVersionWithCode =
       buildNumber == '' ? displayVersionWithCpu : '$displayVersionWithCpu ($buildNumber)';
+
+  static const isFdroid = bool.fromEnvironment('FDROID');
+  static const channelName = isFdroid ? 'F-Droid' : 'GitHub';
   static const tagline = 'Local-only Material 3 player. Your videos never leave the device.';
 
   static const githubLogin = 'mounsokdara';
