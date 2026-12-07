@@ -86,7 +86,7 @@ extension PlayerGestures on _PlayerPageState {
       final dur = c.value.duration.inMilliseconds;
       final target = Duration(milliseconds: (_scrub! * dur).round());
       _posTick.value = target.inMilliseconds;
-      unawaited(c.seekTo(target, fast: false));
+      unawaited(c.seekTo(target, fast: true));
     }
     panKind = '';
     panStart = null;

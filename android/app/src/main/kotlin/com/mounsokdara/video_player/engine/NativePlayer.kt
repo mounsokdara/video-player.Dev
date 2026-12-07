@@ -74,10 +74,10 @@ class NativePlayer(
     private var anchorUs = 0L
     private var anchorNs = 0L
 
+    private var skipBeforeUs = Long.MIN_VALUE
     private var needFirstFrame = true
     private var seekDone: (() -> Unit)? = null
     private var seekStartNs = 0L
-    private var seekDeadlineNs = 0L
 
     private val vInfo = MediaCodec.BufferInfo()
     private var vInEos = false
@@ -405,6 +405,7 @@ class NativePlayer(
         pausedUs = 0L
         anchorUs = 0L
         anchorNs = System.nanoTime()
+        skipBeforeUs = Long.MIN_VALUE
         needFirstFrame = vFormat != null
         lastVOutNs = System.nanoTime(); lastAOutNs = lastVOutNs
         vInEos = false; vOutDone = false; pendingV = -1
@@ -621,6 +622,7 @@ class NativePlayer(
         codecSurface = s
         emit(mapOf("type" to "decoder", "name" to decoderName + decoderNote))
         quiet { vEx?.seekTo(at, MediaExtractor.SEEK_TO_PREVIOUS_SYNC) }
+        skipBeforeUs = at
         vInEos = false; vOutDone = false; pendingV = -1
         needFirstFrame = true
         lastVOutNs = System.nanoTime()
@@ -663,6 +665,7 @@ class NativePlayer(
         emit(mapOf("type" to "decoder", "name" to decoderName))
         val at = if (playing) clockUs() else pausedUs
         quiet { vEx?.seekTo(at, MediaExtractor.SEEK_TO_PREVIOUS_SYNC) }
+        skipBeforeUs = at
         swHave = false; swEos = false; swSkip = 0
         vOutDone = false
         needFirstFrame = true
@@ -710,6 +713,10 @@ class NativePlayer(
                 swHave = true
             }
             stage = "sw.present"
+            if (swPts < skipBeforeUs) {
+                SwNative.nDrop(h); swHave = false
+                continue
+            }
             val now = System.nanoTime()
             if (needFirstFrame) {
                 SwNative.nPresent(h)
@@ -813,22 +820,10 @@ class NativePlayer(
         emitState()
     }
 
-    /** Release any codec output we still hold so flush() is safe. */
-    private fun dropPendingOutputs() {
-        quiet {
-            if (pendingV >= 0) {
-                vCodec?.releaseOutputBuffer(pendingV, false)
-                pendingV = -1
-            }
-            if (pendingA >= 0) {
-                aCodec?.releaseOutputBuffer(pendingA, false)
-                pendingA = -1
-            }
-        }
-    }
-
     private fun seekToEnd() {
-        dropPendingOutputs()
+        quiet { if (pendingV >= 0) vCodec?.releaseOutputBuffer(pendingV, false) }
+        quiet { if (pendingA >= 0) aCodec?.releaseOutputBuffer(pendingA, false) }
+        pendingV = -1; pendingA = -1
         needFirstFrame = false
         quiet { track?.pause(); track?.flush() }
         audioBaseSet = false; audioStarted = false; writtenSinceFlush = 0
@@ -836,64 +831,45 @@ class NativePlayer(
         finish()
     }
 
-    /** Video frame seek + independent audio sample seek. */
     private fun doSeek(target: Long, wantAccurate: Boolean) {
-        if (opened && durationUs > 0 && target >= durationUs) {
+        if (opened && durationUs > 0 && target >= durationUs - 800_000L) {
             seekToEnd()
             return
         }
-        val t = target.coerceAtMost(if (durationUs > 0) durationUs - 1 else target).coerceAtLeast(0L)
+        val accurate = wantAccurate || (durationUs > 0 && target >= durationUs - 4_000_000L)
+        val t = target
         atEnd = false
         pausedUs = t
-        dropPendingOutputs()
-        videoFrameSeek(t, wantAccurate)
-        audioSampleSeek(t)
-        needFirstFrame = vFormat != null
-        lastVOutNs = System.nanoTime()
-        lastAOutNs = lastVOutNs
-        anchorUs = t
-        anchorNs = System.nanoTime()
-        markWatchdog(t)
-        seekStartNs = System.nanoTime()
-        seekDeadlineNs = seekStartNs + 2_000_000_000L
-        applyVolume()
-        if (vFormat == null) finishSeek()
-        emitState()
-    }
-
-    private fun videoFrameSeek(t: Long, wantAccurate: Boolean) {
-        val mode = if (wantAccurate) MediaExtractor.SEEK_TO_PREVIOUS_SYNC
-        else MediaExtractor.SEEK_TO_CLOSEST_SYNC
-        quiet { vEx?.seekTo(t, mode) }
+        skipBeforeUs = if (accurate) t else Long.MIN_VALUE
+        quiet {
+            vEx?.seekTo(t, if (accurate) MediaExtractor.SEEK_TO_PREVIOUS_SYNC else MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+        }
+        quiet { aEx?.seekTo(t, MediaExtractor.SEEK_TO_CLOSEST_SYNC) }
         quiet { vCodec?.flush() }
         if (sw != 0L) {
             SwNative.nFlush(sw)
             swHave = false
             swEos = false
         }
-        pendingV = -1
-        vInEos = false
-        vOutDone = false
-    }
-
-    private fun audioSampleSeek(t: Long) {
-        quiet { aEx?.seekTo(t, MediaExtractor.SEEK_TO_CLOSEST_SYNC) }
+        pendingV = -1; vInEos = false; vOutDone = false
         quiet { aCodec?.flush() }
-        pendingA = -1
-        aInEos = false
-        aOutDone = false
+        pendingA = -1; aInEos = false; aOutDone = false
         quiet {
             track?.pause()
             track?.flush()
         }
-        audioBaseSet = false
-        audioStarted = false
-        writtenSinceFlush = 0
+        audioBaseSet = false; audioStarted = false; writtenSinceFlush = 0
+        needFirstFrame = vFormat != null
+        lastVOutNs = System.nanoTime(); lastAOutNs = lastVOutNs
+        anchorUs = t
+        anchorNs = System.nanoTime()
+        markWatchdog(t)
+        seekStartNs = System.nanoTime()
+        if (vFormat == null) finishSeek()
+        emitState()
     }
 
     private fun finishSeek() {
-        // If we hit the deadline before a frame, still unlock the client and allow audio.
-        if (needFirstFrame) needFirstFrame = false
         val cb = seekDone
         seekDone = null
         cb?.invoke()
@@ -950,7 +926,7 @@ class NativePlayer(
         if (!softwareMode && vCodec != null && cur !== codecSurface) dropVideoCodec()
         ensureVideoCodec()
 
-        if (seekDone != null && System.nanoTime() > seekDeadlineNs) finishSeek()
+        if (seekDone != null && System.nanoTime() - seekStartNs > 1_500_000_000L) finishSeek()
 
         if (playing || needFirstFrame) {
             try {
@@ -1029,6 +1005,11 @@ class NativePlayer(
                 }
                 return
             }
+            if (pendingVPts < skipBeforeUs) {
+                c.releaseOutputBuffer(pendingV, false)
+                pendingV = -1
+                continue
+            }
             val nowNs = System.nanoTime()
             if (needFirstFrame) {
                 c.releaseOutputBuffer(pendingV, true)
@@ -1100,7 +1081,6 @@ class NativePlayer(
 
     private fun startTrack() {
         val t = track ?: return
-        quiet { t.setStereoVolume(volume * balL, volume * balR) }
         t.play()
         audioStarted = true
         applyParams()
@@ -1123,12 +1103,9 @@ class NativePlayer(
 
     private fun drainAudio() {
         val c = aCodec ?: return
-        // Start sink after video frame seek has presented (or audio-only).
-        if (!audioStarted && track != null && playing && !needFirstFrame &&
-            (writtenSinceFlush > 0 || aOutDone)
-        ) {
-            startTrack()
-        }
+        if (!audioStarted && track != null && playing &&
+            (writtenSinceFlush >= sampleRate.toLong() * bytesPerFrame / 5 || aOutDone)
+        ) startTrack()
         if (aOutDone) return
         var n = 0
         while (n++ < 8) {
@@ -1147,17 +1124,17 @@ class NativePlayer(
                 pendingAPts = aInfo.presentationTimeUs
                 pendingAFlags = aInfo.flags
             }
-            val tr = track
-            if (pendingARemain > 0 && tr != null) {
+            val t = track
+            if (pendingARemain > 0 && t != null) {
                 val buf = c.getOutputBuffer(pendingA) ?: return
                 buf.position(pendingAOff)
                 buf.limit(pendingAOff + pendingARemain)
                 if (!audioBaseSet) {
                     audioBaseUs = pendingAPts
-                    headBase = tr.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+                    headBase = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
                     audioBaseSet = true
                 }
-                val w = tr.write(buf, pendingARemain, AudioTrack.WRITE_NON_BLOCKING)
+                val w = t.write(buf, pendingARemain, AudioTrack.WRITE_NON_BLOCKING)
                 if (w < 0) throw IllegalStateException("AudioTrack write error $w")
                 pendingAOff += w
                 pendingARemain -= w

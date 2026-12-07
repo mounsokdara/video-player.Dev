@@ -92,7 +92,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   final _pts = <int, Offset>{};
   double _pinchBase = 1;
   double? _scrub;
-  bool _scrubWasPlaying = false;
   Uint8List? _previewBytes;
   double _previewAspect = 16 / 9;
   int _playerGen = 0;
@@ -714,48 +713,17 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     );
   }
 
-  void _beginScrub() {
-    _holdChrome(true);
-    final c = vc;
-    // Capture before any await so a quick drag still remembers play state.
-    _scrubWasPlaying = c?.value.isPlaying ?? false;
-    if (c == null) return;
-    // ExoPlayer scrubbing: silence + pause for the whole drag (no native seeks).
-    unawaited(() async {
-      try {
-        await c.setVolume(0);
-      } catch (_) {}
-      if (_scrubWasPlaying) {
-        try {
-          await c.pause();
-        } catch (_) {}
-      }
-    }());
-  }
+
 
   Future<void> _commitSeek(PlaybackEngine c, Duration target) async {
     _posTick.value = target.inMilliseconds;
-    // Keep showing the scrub target until native has the first frame.
-    try {
-      await c.seekTo(target, fast: false);
-    } finally {
-      if (mounted) {
-        setState(() {
-          _scrub = null;
-          _previewBytes = null;
-        });
-      }
-      try {
-        await c.setVolume(1);
-      } catch (_) {}
-      if (_scrubWasPlaying) {
-        _scrubWasPlaying = false;
-        try {
-          await c.play();
-        } catch (_) {}
-      }
-      _holdChrome(false);
+    if (mounted) {
+      setState(() {
+        _scrub = null;
+        _previewBytes = null;
+      });
     }
+    await c.seekTo(target);
   }
 
   Future<void> _seekBy(int seconds) async {
@@ -763,22 +731,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     if (c == null) return;
     final next = c.value.position + Duration(seconds: seconds);
     final d = c.value.duration;
-    final target = next < Duration.zero ? Duration.zero : (next > d ? d : next);
-    final wasPlaying = c.value.isPlaying;
-    try {
-      await c.setVolume(0);
-      await c.seekTo(target, fast: false);
-    } finally {
-      try {
-        await c.setVolume(1);
-      } catch (_) {}
-      if (wasPlaying && !(c.value.isPlaying)) {
-        try {
-          await c.play();
-        } catch (_) {}
-      }
-    }
+    await c.seekTo(next < Duration.zero ? Duration.zero : (next > d ? d : next));
   }
+
 
   @override
   void dispose() {
@@ -1782,21 +1737,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                                 ),
                                 child: Slider(
                                   value: frac,
-                                  onChangeStart: (_) => _beginScrub(),
+                                  onChangeStart: (_) => _holdChrome(true),
                                   onChanged: (v) {
-                                    // UI-only during drag (seek coalesced to onChangeEnd).
                                     setState(() => _scrub = v);
                                     _queuePreview(v);
                                   },
                                   onChangeEnd: (v) async {
-                                    if (c == null) {
-                                      _holdChrome(false);
-                                      return;
-                                    }
-                                    await _commitSeek(
-                                      c,
-                                      Duration(milliseconds: (v * dur.inMilliseconds).round()),
-                                    );
+                                    _holdChrome(false);
+                                    if (c == null) return;
+                                    await _commitSeek(c, Duration(milliseconds: (v * dur.inMilliseconds).round()));
                                   },
                                 ),
                               ),
