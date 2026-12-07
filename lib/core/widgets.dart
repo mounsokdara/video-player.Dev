@@ -7,6 +7,7 @@ import 'package:path/path.dart' as pth;
 import 'package:share_plus/share_plus.dart';
 
 import 'package:video_player_app/core/slide_snackbar.dart';
+import 'package:video_player_app/about/about_info.dart';
 import 'package:video_player_app/native/android_bridge.dart';
 import 'package:video_player_app/core/insets.dart';
 import 'package:video_player_app/library/library.dart';
@@ -603,6 +604,8 @@ Future<void> showProperties(BuildContext context, VideoItem item) async {
     ('Exists', exists ? 'Yes' : 'Missing'),
     ('Readable', exists ? 'Yes' : 'No'),
     ('Bookmarked', item.bookmarked ? 'Yes' : 'No'),
+    ('App', '${AboutInfo.name} v${AboutInfo.displayVersionWithCode}'),
+    ('Build', AboutInfo.channelName),
     ('Resume', '${(item.progress * 100).toStringAsFixed(1)}%'),
     ('Storage', item.path.contains('usb') ? 'USB / OTG' : item.path.contains('sdcard') || item.path.contains('/storage/') && !item.path.contains('emulated') ? 'SD card / volume' : 'Internal'),
   ];

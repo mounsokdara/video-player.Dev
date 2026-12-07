@@ -273,7 +273,7 @@ class MoreHub extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.info_outline),
               title: const Text('About'),
-              subtitle: Text('Video Player ${AboutInfo.displayVersionWithCpu}'),
+              subtitle: Text('Video Player ${AboutInfo.displayVersionWithCpu} · ${AboutInfo.channelName}'),
               onTap: () async {
                 await openPage(context, '/about', () => const AboutPage());
                 onChanged();

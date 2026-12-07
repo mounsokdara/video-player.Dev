@@ -1111,9 +1111,10 @@ class NativePlayer(
 
     private fun drainAudio() {
         val c = aCodec ?: return
-        // ~40ms of PCM after a seek is enough to avoid underrun without a long mute gap.
-        val preroll = (sampleRate.toLong() * bytesPerFrame / 25).coerceAtLeast(bytesPerFrame.toLong() * 4)
-        if (!audioStarted && track != null && playing &&
+        // Wait until the first post-seek video frame is rendered (needFirstFrame cleared)
+        // so A/V both land on the target position together, then require ~120ms of PCM.
+        val preroll = (sampleRate.toLong() * bytesPerFrame * 3 / 25).coerceAtLeast(bytesPerFrame.toLong() * 8)
+        if (!audioStarted && track != null && playing && !needFirstFrame &&
             (writtenSinceFlush >= preroll || aOutDone)
         ) startTrack()
         if (aOutDone) return
