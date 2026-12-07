@@ -721,7 +721,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
         _previewBytes = null;
       });
     }
-    await c.seekTo(target, fast: true);
+    // Accurate: previous keyframe then decode to target (editor-style).
+    await c.seekTo(target, fast: false);
   }
 
   Future<void> _seekBy(int seconds) async {
