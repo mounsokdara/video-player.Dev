@@ -74,7 +74,6 @@ class NativePlayer(
     private var anchorUs = 0L
     private var anchorNs = 0L
 
-    private var skipBeforeUs = Long.MIN_VALUE
     private var needFirstFrame = true
     private var seekDone: (() -> Unit)? = null
     private var seekStartNs = 0L
@@ -406,7 +405,6 @@ class NativePlayer(
         pausedUs = 0L
         anchorUs = 0L
         anchorNs = System.nanoTime()
-        skipBeforeUs = Long.MIN_VALUE
         needFirstFrame = vFormat != null
         lastVOutNs = System.nanoTime(); lastAOutNs = lastVOutNs
         vInEos = false; vOutDone = false; pendingV = -1
@@ -623,7 +621,6 @@ class NativePlayer(
         codecSurface = s
         emit(mapOf("type" to "decoder", "name" to decoderName + decoderNote))
         quiet { vEx?.seekTo(at, MediaExtractor.SEEK_TO_PREVIOUS_SYNC) }
-        skipBeforeUs = at
         vInEos = false; vOutDone = false; pendingV = -1
         needFirstFrame = true
         lastVOutNs = System.nanoTime()
@@ -666,7 +663,6 @@ class NativePlayer(
         emit(mapOf("type" to "decoder", "name" to decoderName))
         val at = if (playing) clockUs() else pausedUs
         quiet { vEx?.seekTo(at, MediaExtractor.SEEK_TO_PREVIOUS_SYNC) }
-        skipBeforeUs = at
         swHave = false; swEos = false; swSkip = 0
         vOutDone = false
         needFirstFrame = true
@@ -714,10 +710,6 @@ class NativePlayer(
                 swHave = true
             }
             stage = "sw.present"
-            if (swPts < skipBeforeUs) {
-                SwNative.nDrop(h); swHave = false
-                continue
-            }
             val now = System.nanoTime()
             if (needFirstFrame) {
                 SwNative.nPresent(h)
@@ -844,15 +836,7 @@ class NativePlayer(
         finish()
     }
 
-    /**
-     * Dual-stream seek (frame + audio), not millisecond interpolation.
-     *
-     * Video: jump to the previous sync sample (keyframe / frame boundary), flush the
-     * decoder, then present the first decoded frame. Position becomes that frame's pts.
-     *
-     * Audio: independent seek to the closest sample, flush AudioTrack, write from there.
-     * Playout starts only after the first video frame is up so A/V stay aligned.
-     */
+    /** Video frame seek + independent audio sample seek. */
     private fun doSeek(target: Long, wantAccurate: Boolean) {
         if (opened && durationUs > 0 && target >= durationUs) {
             seekToEnd()
@@ -861,12 +845,6 @@ class NativePlayer(
         val t = target.coerceAtMost(if (durationUs > 0) durationUs - 1 else target).coerceAtLeast(0L)
         atEnd = false
         pausedUs = t
-
-        // No "decode every ms until exact time" — that path was unstable.
-        // Frame seek lands on a keyframe; optional refine only drops pre-target *decoded*
-        // frames when the client asked for accurate (still frame-step, not ms math).
-        skipBeforeUs = if (wantAccurate) t else Long.MIN_VALUE
-
         dropPendingOutputs()
         videoFrameSeek(t, wantAccurate)
         audioSampleSeek(t)
@@ -877,13 +855,12 @@ class NativePlayer(
         anchorNs = System.nanoTime()
         markWatchdog(t)
         seekStartNs = System.nanoTime()
-        seekDeadlineNs = seekStartNs + if (wantAccurate) 3_500_000_000L else 1_500_000_000L
+        seekDeadlineNs = seekStartNs + 2_000_000_000L
         applyVolume()
         if (vFormat == null) finishSeek()
         emitState()
     }
 
-    /** Video: seek extractor to a frame boundary, flush decoder. */
     private fun videoFrameSeek(t: Long, wantAccurate: Boolean) {
         val mode = if (wantAccurate) MediaExtractor.SEEK_TO_PREVIOUS_SYNC
         else MediaExtractor.SEEK_TO_CLOSEST_SYNC
@@ -899,7 +876,6 @@ class NativePlayer(
         vOutDone = false
     }
 
-    /** Audio: seek extractor to nearest sample, flush codec + AudioTrack. */
     private fun audioSampleSeek(t: Long) {
         quiet { aEx?.seekTo(t, MediaExtractor.SEEK_TO_CLOSEST_SYNC) }
         quiet { aCodec?.flush() }
@@ -1053,11 +1029,6 @@ class NativePlayer(
                 }
                 return
             }
-            if (pendingVPts < skipBeforeUs) {
-                c.releaseOutputBuffer(pendingV, false)
-                pendingV = -1
-                continue
-            }
             val nowNs = System.nanoTime()
             if (needFirstFrame) {
                 c.releaseOutputBuffer(pendingV, true)
@@ -1153,9 +1124,8 @@ class NativePlayer(
     private fun drainAudio() {
         val c = aCodec ?: return
         // Start sink after video frame seek has presented (or audio-only).
-        val preroll = (sampleRate.toLong() * bytesPerFrame / 20).coerceAtLeast(bytesPerFrame.toLong() * 2)
         if (!audioStarted && track != null && playing && !needFirstFrame &&
-            (writtenSinceFlush >= preroll || aOutDone)
+            (writtenSinceFlush > 0 || aOutDone)
         ) {
             startTrack()
         }
@@ -1176,12 +1146,6 @@ class NativePlayer(
                 pendingARemain = aInfo.size
                 pendingAPts = aInfo.presentationTimeUs
                 pendingAFlags = aInfo.flags
-            }
-            // Audio sample seek: discard only samples still before the frame target.
-            if (skipBeforeUs != Long.MIN_VALUE && pendingAPts < skipBeforeUs) {
-                c.releaseOutputBuffer(pendingA, false)
-                pendingA = -1
-                continue
             }
             val tr = track
             if (pendingARemain > 0 && tr != null) {
