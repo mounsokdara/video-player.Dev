@@ -858,7 +858,9 @@ class NativePlayer(
         pendingV = -1; vInEos = false; vOutDone = false
         quiet { aCodec?.flush() }
         pendingA = -1; aInEos = false; aOutDone = false
+        // Mute + flush so the user does not hear a hard cut / leftover samples.
         quiet {
+            track?.setStereoVolume(0f, 0f)
             track?.pause()
             track?.flush()
         }
@@ -1085,6 +1087,8 @@ class NativePlayer(
 
     private fun startTrack() {
         val t = track ?: return
+        // Restore level after a seek mute before samples become audible.
+        quiet { t.setStereoVolume(volume * balL, volume * balR) }
         t.play()
         audioStarted = true
         applyParams()
@@ -1107,8 +1111,10 @@ class NativePlayer(
 
     private fun drainAudio() {
         val c = aCodec ?: return
+        // ~40ms of PCM after a seek is enough to avoid underrun without a long mute gap.
+        val preroll = (sampleRate.toLong() * bytesPerFrame / 25).coerceAtLeast(bytesPerFrame.toLong() * 4)
         if (!audioStarted && track != null && playing &&
-            (writtenSinceFlush >= sampleRate.toLong() * bytesPerFrame / 5 || aOutDone)
+            (writtenSinceFlush >= preroll || aOutDone)
         ) startTrack()
         if (aOutDone) return
         var n = 0
@@ -1127,6 +1133,12 @@ class NativePlayer(
                 pendingARemain = aInfo.size
                 pendingAPts = aInfo.presentationTimeUs
                 pendingAFlags = aInfo.flags
+            }
+            // Drop audio that is still before the accurate-seek target (matches video skipBeforeUs).
+            if (pendingAPts < skipBeforeUs) {
+                c.releaseOutputBuffer(pendingA, false)
+                pendingA = -1
+                continue
             }
             val t = track
             if (pendingARemain > 0 && t != null) {

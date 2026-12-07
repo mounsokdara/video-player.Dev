@@ -37,14 +37,18 @@ void _rememberWindowBg(int argb) {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
-    final text = await rootBundle.loadString('assets/licenses/LGPL-2.1.txt');
-    yield LicenseEntryWithLineBreaks(
-      const ['FFmpeg (libavcodec, libavutil)'],
-      'FFmpeg is used only as a decode-only software video decoder (HEVC and H.264), built from '
-      'the unmodified upstream source (tag n7.1, https://github.com/FFmpeg/FFmpeg) with the build '
-      'script scripts/build_ffmpeg.sh in this project. It is licensed under the GNU Lesser General '
-      'Public License, version 2.1 or later, reproduced below. FFmpeg is a trademark of Fabrice Bellard.\n\n$text',
-    );
+    try {
+      final text = await rootBundle.loadString('assets/licenses/LGPL-2.1.txt');
+      yield LicenseEntryWithLineBreaks(
+        const ['FFmpeg (libavcodec, libavutil)'],
+        'FFmpeg is used only as a decode-only software video decoder (HEVC and H.264), built from '
+        'the unmodified upstream source (tag n7.1, https://github.com/FFmpeg/FFmpeg) with the build '
+        'script scripts/build_ffmpeg.sh in this project. It is licensed under the GNU Lesser General '
+        'Public License, version 2.1 or later, reproduced below. FFmpeg is a trademark of Fabrice Bellard.\n\n$text',
+      );
+    } catch (_) {
+      // Asset missing in a broken build — do not break the whole license stream.
+    }
   });
   await runZonedGuarded(() async {
     FlutterError.onError = (details) {
