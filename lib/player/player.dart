@@ -92,6 +92,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   final _pts = <int, Offset>{};
   double _pinchBase = 1;
   double? _scrub;
+  bool _scrubWasPlaying = false;
   Uint8List? _previewBytes;
   double _previewAspect = 16 / 9;
   int _playerGen = 0;
@@ -713,6 +714,22 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     );
   }
 
+  Future<void> _beginScrub() async {
+    _holdChrome(true);
+    final c = vc;
+    if (c == null) return;
+    _scrubWasPlaying = c.value.isPlaying;
+    // ExoPlayer scrubbing: silence audio while the bar is dragged.
+    try {
+      await c.setVolume(0);
+    } catch (_) {}
+    if (_scrubWasPlaying) {
+      try {
+        await c.pause();
+      } catch (_) {}
+    }
+  }
+
   Future<void> _commitSeek(PlaybackEngine c, Duration target) async {
     _posTick.value = target.inMilliseconds;
     if (mounted) {
@@ -721,8 +738,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
         _previewBytes = null;
       });
     }
-    // Accurate: previous keyframe then decode to target (editor-style).
-    await c.seekTo(target, fast: false);
+    // One accurate seek on finger-up (coalesced — no seeks during drag).
+    try {
+      await c.seekTo(target, fast: false);
+    } finally {
+      try {
+        await c.setVolume(1);
+      } catch (_) {}
+      if (_scrubWasPlaying) {
+        _scrubWasPlaying = false;
+        try {
+          await c.play();
+        } catch (_) {}
+      }
+      _holdChrome(false);
+    }
   }
 
   Future<void> _seekBy(int seconds) async {
@@ -1735,15 +1765,23 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                                 ),
                                 child: Slider(
                                   value: frac,
-                                  onChangeStart: (_) => _holdChrome(true),
+                                  onChangeStart: (_) {
+                                    unawaited(_beginScrub());
+                                  },
                                   onChanged: (v) {
+                                    // UI-only during drag (seek coalesced to onChangeEnd).
                                     setState(() => _scrub = v);
                                     _queuePreview(v);
                                   },
                                   onChangeEnd: (v) async {
-                                    _holdChrome(false);
-                                    if (c == null) return;
-                                    await _commitSeek(c, Duration(milliseconds: (v * dur.inMilliseconds).round()));
+                                    if (c == null) {
+                                      _holdChrome(false);
+                                      return;
+                                    }
+                                    await _commitSeek(
+                                      c,
+                                      Duration(milliseconds: (v * dur.inMilliseconds).round()),
+                                    );
                                   },
                                 ),
                               ),

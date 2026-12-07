@@ -832,44 +832,36 @@ class NativePlayer(
     }
 
     private fun doSeek(target: Long, wantAccurate: Boolean) {
-        // End-of-file only when at/past duration (not "near end").
+        // Industry pattern (editors / ExoPlayer accurate seek):
+        // 1) Jump extractors to the previous keyframe.
+        // 2) Flush codecs + AudioTrack (must pause before flush).
+        // 3) Decode forward; drop output until pts >= target (skipBeforeUs).
+        // 4) Show the first frame at/after target, then start audio.
         if (opened && durationUs > 0 && target >= durationUs) {
             seekToEnd()
             return
         }
-        // Frame-accurate path (players/editors): jump to previous keyframe, decode
-        // forward without showing frames, render the first frame at/after target, then
-        // start audio. Fast path keeps closest-sync for optional coarse scrub.
-        val accurate = wantAccurate || (durationUs > 0 && target >= durationUs - 4_000_000L)
         val t = target.coerceAtMost(if (durationUs > 0) durationUs - 1 else target)
+        val accurate = wantAccurate || (durationUs > 0 && target >= durationUs - 4_000_000L)
         atEnd = false
         pausedUs = t
         skipBeforeUs = if (accurate) t else Long.MIN_VALUE
-        quiet {
-            vEx?.seekTo(
-                t,
-                if (accurate) MediaExtractor.SEEK_TO_PREVIOUS_SYNC
-                else MediaExtractor.SEEK_TO_CLOSEST_SYNC
-            )
-        }
-        // Audio follows the same keyframe neighborhood; samples before target are dropped.
-        quiet {
-            aEx?.seekTo(
-                t,
-                if (accurate) MediaExtractor.SEEK_TO_PREVIOUS_SYNC
-                else MediaExtractor.SEEK_TO_CLOSEST_SYNC
-            )
-        }
+        val mode = if (accurate) MediaExtractor.SEEK_TO_PREVIOUS_SYNC else MediaExtractor.SEEK_TO_CLOSEST_SYNC
+        quiet { vEx?.seekTo(t, mode) }
+        quiet { aEx?.seekTo(t, mode) }
         quiet { vCodec?.flush() }
         if (sw != 0L) {
             SwNative.nFlush(sw)
             swHave = false
             swEos = false
         }
-        pendingV = -1; vInEos = false; vOutDone = false
+        pendingV = -1
+        vInEos = false
+        vOutDone = false
         quiet { aCodec?.flush() }
-        pendingA = -1; aInEos = false; aOutDone = false
-        // AudioTrack.flush is a no-op unless paused/stopped.
+        pendingA = -1
+        aInEos = false
+        aOutDone = false
         quiet {
             track?.pause()
             track?.flush()
@@ -884,6 +876,7 @@ class NativePlayer(
         anchorNs = System.nanoTime()
         markWatchdog(t)
         seekStartNs = System.nanoTime()
+        quiet { track?.setStereoVolume(volume * balL, volume * balR) }
         if (vFormat == null) finishSeek()
         emitState()
     }
@@ -1100,6 +1093,7 @@ class NativePlayer(
 
     private fun startTrack() {
         val t = track ?: return
+        quiet { t.setStereoVolume(volume * balL, volume * balR) }
         t.play()
         audioStarted = true
         applyParams()
@@ -1122,12 +1116,14 @@ class NativePlayer(
 
     private fun drainAudio() {
         val c = aCodec ?: return
-        // Preroll: do not start the sink until the first post-seek video frame is up
-        // (or there is no video). Small PCM buffer avoids underrun after flush.
-        val preroll = (sampleRate.toLong() * bytesPerFrame / 10).coerceAtLeast(bytesPerFrame.toLong() * 4)
+        // ExoPlayer-style: no audio playout until the first post-seek video frame is up.
+        // Tiny preroll (~50ms) avoids AudioTrack underrun right after flush.
+        val preroll = (sampleRate.toLong() * bytesPerFrame / 20).coerceAtLeast(bytesPerFrame.toLong() * 2)
         if (!audioStarted && track != null && playing && !needFirstFrame &&
             (writtenSinceFlush >= preroll || aOutDone)
-        ) startTrack()
+        ) {
+            startTrack()
+        }
         if (aOutDone) return
         var n = 0
         while (n++ < 8) {
@@ -1146,7 +1142,6 @@ class NativePlayer(
                 pendingAPts = aInfo.presentationTimeUs
                 pendingAFlags = aInfo.flags
             }
-            // Decode-only audio before the seek target (same idea as video skipBeforeUs).
             if (pendingAPts < skipBeforeUs) {
                 c.releaseOutputBuffer(pendingA, false)
                 pendingA = -1
