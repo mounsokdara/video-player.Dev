@@ -832,23 +832,20 @@ class NativePlayer(
     }
 
     private fun doSeek(target: Long, wantAccurate: Boolean) {
-        // Only treat a seek as "to the end" when the target is at or past duration.
-        // The old "within 800ms of end → seekToEnd()" path was a seek bug: it skipped
-        // the last ~0.8s of video/audio and made the player look like it was trimming
-        // the file. Near-end seeks now use an accurate extractor seek instead.
+        // Seek always starts playback from [target]. We seek extractors to the previous
+        // sync, drop any decoded A/V still before the target, then render the first
+        // frame at/after the target and only then start audio from that same point.
         if (opened && durationUs > 0 && target >= durationUs) {
             seekToEnd()
             return
         }
-        val accurate = wantAccurate || (durationUs > 0 && target >= durationUs - 4_000_000L)
         val t = target.coerceAtMost(if (durationUs > 0) durationUs - 1 else target)
         atEnd = false
         pausedUs = t
-        skipBeforeUs = if (accurate) t else Long.MIN_VALUE
-        quiet {
-            vEx?.seekTo(t, if (accurate) MediaExtractor.SEEK_TO_PREVIOUS_SYNC else MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-        }
-        quiet { aEx?.seekTo(t, MediaExtractor.SEEK_TO_CLOSEST_SYNC) }
+        // Always drop samples/frames before the requested position so "start from" is exact.
+        skipBeforeUs = t
+        quiet { vEx?.seekTo(t, MediaExtractor.SEEK_TO_PREVIOUS_SYNC) }
+        quiet { aEx?.seekTo(t, MediaExtractor.SEEK_TO_PREVIOUS_SYNC) }
         quiet { vCodec?.flush() }
         if (sw != 0L) {
             SwNative.nFlush(sw)
@@ -858,19 +855,22 @@ class NativePlayer(
         pendingV = -1; vInEos = false; vOutDone = false
         quiet { aCodec?.flush() }
         pendingA = -1; aInEos = false; aOutDone = false
-        // Mute + flush so the user does not hear a hard cut / leftover samples.
         quiet {
-            track?.setStereoVolume(0f, 0f)
             track?.pause()
             track?.flush()
         }
-        audioBaseSet = false; audioStarted = false; writtenSinceFlush = 0
+        audioBaseSet = false
+        audioStarted = false
+        writtenSinceFlush = 0
         needFirstFrame = vFormat != null
-        lastVOutNs = System.nanoTime(); lastAOutNs = lastVOutNs
+        lastVOutNs = System.nanoTime()
+        lastAOutNs = lastVOutNs
         anchorUs = t
         anchorNs = System.nanoTime()
         markWatchdog(t)
         seekStartNs = System.nanoTime()
+        // Restore volume in case a previous seek left the track muted.
+        quiet { track?.setStereoVolume(volume * balL, volume * balR) }
         if (vFormat == null) finishSeek()
         emitState()
     }
@@ -1087,7 +1087,6 @@ class NativePlayer(
 
     private fun startTrack() {
         val t = track ?: return
-        // Restore level after a seek mute before samples become audible.
         quiet { t.setStereoVolume(volume * balL, volume * balR) }
         t.play()
         audioStarted = true
@@ -1111,11 +1110,10 @@ class NativePlayer(
 
     private fun drainAudio() {
         val c = aCodec ?: return
-        // Wait until the first post-seek video frame is rendered (needFirstFrame cleared)
-        // so A/V both land on the target position together, then require ~120ms of PCM.
-        val preroll = (sampleRate.toLong() * bytesPerFrame * 3 / 25).coerceAtLeast(bytesPerFrame.toLong() * 8)
+        // After seek: wait for the first video frame at/after the target, then start
+        // audio as soon as any post-target PCM has been written (or stream is done).
         if (!audioStarted && track != null && playing && !needFirstFrame &&
-            (writtenSinceFlush >= preroll || aOutDone)
+            (writtenSinceFlush > 0 || aOutDone)
         ) startTrack()
         if (aOutDone) return
         var n = 0
