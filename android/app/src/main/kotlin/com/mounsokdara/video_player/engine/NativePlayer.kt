@@ -820,10 +820,22 @@ class NativePlayer(
         emitState()
     }
 
+    /** Release any codec output we still hold so flush() is safe. */
+    private fun dropPendingOutputs() {
+        quiet {
+            if (pendingV >= 0) {
+                vCodec?.releaseOutputBuffer(pendingV, false)
+                pendingV = -1
+            }
+            if (pendingA >= 0) {
+                aCodec?.releaseOutputBuffer(pendingA, false)
+                pendingA = -1
+            }
+        }
+    }
+
     private fun seekToEnd() {
-        quiet { if (pendingV >= 0) vCodec?.releaseOutputBuffer(pendingV, false) }
-        quiet { if (pendingA >= 0) aCodec?.releaseOutputBuffer(pendingA, false) }
-        pendingV = -1; pendingA = -1
+        dropPendingOutputs()
         needFirstFrame = false
         quiet { track?.pause(); track?.flush() }
         audioBaseSet = false; audioStarted = false; writtenSinceFlush = 0
@@ -832,11 +844,8 @@ class NativePlayer(
     }
 
     private fun doSeek(target: Long, wantAccurate: Boolean) {
-        // Industry pattern (editors / ExoPlayer accurate seek):
-        // 1) Jump extractors to the previous keyframe.
-        // 2) Flush codecs + AudioTrack (must pause before flush).
-        // 3) Decode forward; drop output until pts >= target (skipBeforeUs).
-        // 4) Show the first frame at/after target, then start audio.
+        // Editors / ExoPlayer accurate seek:
+        // previous keyframe → flush → decode with render=false until target → show frame → audio.
         if (opened && durationUs > 0 && target >= durationUs) {
             seekToEnd()
             return
@@ -847,6 +856,8 @@ class NativePlayer(
         pausedUs = t
         skipBeforeUs = if (accurate) t else Long.MIN_VALUE
         val mode = if (accurate) MediaExtractor.SEEK_TO_PREVIOUS_SYNC else MediaExtractor.SEEK_TO_CLOSEST_SYNC
+
+        dropPendingOutputs()
         quiet { vEx?.seekTo(t, mode) }
         quiet { aEx?.seekTo(t, mode) }
         quiet { vCodec?.flush() }
@@ -876,12 +887,16 @@ class NativePlayer(
         anchorNs = System.nanoTime()
         markWatchdog(t)
         seekStartNs = System.nanoTime()
-        quiet { track?.setStereoVolume(volume * balL, volume * balR) }
+        // Accurate seeks may need longer to decode from a distant keyframe.
+        seekDeadlineNs = seekStartNs + if (accurate) 3_500_000_000L else 1_500_000_000L
+        applyVolume()
         if (vFormat == null) finishSeek()
         emitState()
     }
 
     private fun finishSeek() {
+        // If we hit the deadline before a frame, still unlock the client and allow audio.
+        if (needFirstFrame) needFirstFrame = false
         val cb = seekDone
         seekDone = null
         cb?.invoke()
@@ -938,7 +953,7 @@ class NativePlayer(
         if (!softwareMode && vCodec != null && cur !== codecSurface) dropVideoCodec()
         ensureVideoCodec()
 
-        if (seekDone != null && System.nanoTime() - seekStartNs > 1_500_000_000L) finishSeek()
+        if (seekDone != null && System.nanoTime() > seekDeadlineNs) finishSeek()
 
         if (playing || needFirstFrame) {
             try {

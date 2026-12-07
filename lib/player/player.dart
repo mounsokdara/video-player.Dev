@@ -714,34 +714,37 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     );
   }
 
-  Future<void> _beginScrub() async {
+  void _beginScrub() {
     _holdChrome(true);
     final c = vc;
+    // Capture before any await so a quick drag still remembers play state.
+    _scrubWasPlaying = c?.value.isPlaying ?? false;
     if (c == null) return;
-    _scrubWasPlaying = c.value.isPlaying;
-    // ExoPlayer scrubbing: silence audio while the bar is dragged.
-    try {
-      await c.setVolume(0);
-    } catch (_) {}
-    if (_scrubWasPlaying) {
+    // ExoPlayer scrubbing: silence + pause for the whole drag (no native seeks).
+    unawaited(() async {
       try {
-        await c.pause();
+        await c.setVolume(0);
       } catch (_) {}
-    }
+      if (_scrubWasPlaying) {
+        try {
+          await c.pause();
+        } catch (_) {}
+      }
+    }());
   }
 
   Future<void> _commitSeek(PlaybackEngine c, Duration target) async {
     _posTick.value = target.inMilliseconds;
-    if (mounted) {
-      setState(() {
-        _scrub = null;
-        _previewBytes = null;
-      });
-    }
-    // One accurate seek on finger-up (coalesced — no seeks during drag).
+    // Keep showing the scrub target until native has the first frame.
     try {
       await c.seekTo(target, fast: false);
     } finally {
+      if (mounted) {
+        setState(() {
+          _scrub = null;
+          _previewBytes = null;
+        });
+      }
       try {
         await c.setVolume(1);
       } catch (_) {}
@@ -760,7 +763,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     if (c == null) return;
     final next = c.value.position + Duration(seconds: seconds);
     final d = c.value.duration;
-    await c.seekTo(next < Duration.zero ? Duration.zero : (next > d ? d : next));
+    final target = next < Duration.zero ? Duration.zero : (next > d ? d : next);
+    final wasPlaying = c.value.isPlaying;
+    try {
+      await c.setVolume(0);
+      await c.seekTo(target, fast: false);
+    } finally {
+      try {
+        await c.setVolume(1);
+      } catch (_) {}
+      if (wasPlaying && !(c.value.isPlaying)) {
+        try {
+          await c.play();
+        } catch (_) {}
+      }
+    }
   }
 
   @override
@@ -1765,9 +1782,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                                 ),
                                 child: Slider(
                                   value: frac,
-                                  onChangeStart: (_) {
-                                    unawaited(_beginScrub());
-                                  },
+                                  onChangeStart: (_) => _beginScrub(),
                                   onChanged: (v) {
                                     // UI-only during drag (seek coalesced to onChangeEnd).
                                     setState(() => _scrub = v);
