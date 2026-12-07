@@ -78,6 +78,7 @@ class NativePlayer(
     private var needFirstFrame = true
     private var seekDone: (() -> Unit)? = null
     private var seekStartNs = 0L
+    private var seekDeadlineNs = 0L
 
     private val vInfo = MediaCodec.BufferInfo()
     private var vInEos = false
