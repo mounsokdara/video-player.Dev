@@ -786,21 +786,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     });
                   },
                   onClose: () async {
-                    // Dismissing the mini-player is a pure UI action. Keep the
-                    // media session, audio focus, and notification running so
-                    // background playback continues without gap or restart.
-                    // The overlay is gated on PlaybackSession.active &&
-                    // appSettings.inAppMiniplayer; we only hide the visual
-                    // for this session by clearing the active mini flag in UI.
-                    if (mounted) {
-                      setState(() {
-                        // Temporary UI hide only — do not stop the engine.
-                      });
-                    }
-                    // Signal the overlay to go away by ending the in-app mini
-                    // presentation while leaving the session alive. The next
-                    // time the user opens a player the setting still applies.
+                    // Closing the mini player ends playback completely.
                     PlaybackSession.hideMiniPlayer = true;
+                    await PlaybackSession.stop();
                     if (mounted) setState(() {});
                   },
                   onPrev: () => _sessionSkip(-1),
