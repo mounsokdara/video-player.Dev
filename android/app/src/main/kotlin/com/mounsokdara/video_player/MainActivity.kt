@@ -47,6 +47,7 @@ open class MainActivity : FlutterActivity() {
     private var isPlaying = false
     private var keepScreenOn = false
     private var pendingOpen: String? = null
+    private var pendingOpenName: String? = null
     private var eventSink: EventChannel.EventSink? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -165,8 +166,14 @@ open class MainActivity : FlutterActivity() {
                     eventSink = events
                     if (events != null) addMediaSink(events)
                     val pending = pendingOpen
+                    val pendingName = pendingOpenName
                     pendingOpen = null
-                    if (pending != null) emit(mapOf("type" to "open", "path" to pending))
+                    pendingOpenName = null
+                    if (pending != null) {
+                        val payload = mutableMapOf<String, Any>("type" to "open", "path" to pending)
+                        if (pendingName != null) payload["name"] = pendingName
+                        emit(payload)
+                    }
                     startLibraryWatcher()
                 }
 
@@ -427,8 +434,25 @@ open class MainActivity : FlutterActivity() {
                         }
                         "pendingOpen" -> {
                             val path = pendingOpen
+                            val name = pendingOpenName
                             pendingOpen = null
-                            result.success(path)
+                            pendingOpenName = null
+                            if (path == null) {
+                                result.success(null)
+                            } else {
+                                val map = hashMapOf<String, Any>("path" to path)
+                                if (name != null) map["name"] = name
+                                result.success(map)
+                            }
+                        }
+                        "displayName" -> {
+                            val path = call.argument<String>("path")
+                                ?: return@setMethodCallHandler result.error("ARG", "path", null)
+                            if (path.startsWith("content:") || path.startsWith("android.resource:")) {
+                                result.success(queryDisplayName(Uri.parse(path)))
+                            } else {
+                                result.success(File(path).name)
+                            }
                         }
                         "lastCrash" -> result.success(NativeCrashLog.readLast(this))
                         "breadcrumb" -> {
@@ -747,10 +771,17 @@ open class MainActivity : FlutterActivity() {
         }
         val path = resolveUri(uri)
         if (path != null) {
+            val name = queryDisplayName(uri)
             pendingOpen = path
+            pendingOpenName = name
             val listening = eventSink != null
-            emit(mapOf("type" to "open", "path" to path))
-            if (listening) pendingOpen = null
+            val payload = mutableMapOf<String, Any>("type" to "open", "path" to path)
+            if (name != null) payload["name"] = name
+            emit(payload)
+            if (listening) {
+                pendingOpen = null
+                pendingOpenName = null
+            }
         }
     }
 

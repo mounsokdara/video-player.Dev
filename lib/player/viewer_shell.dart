@@ -40,20 +40,31 @@ class _ViewerShellState extends State<ViewerShell> {
   }
 
   Future<void> _consumePending() async {
-    final path = await AndroidBridge.pendingOpen();
-    if (path != null && path.isNotEmpty && mounted) {
-      await _openPath(path);
+    final pending = await AndroidBridge.pendingOpen();
+    if (pending != null && mounted) {
+      await _openPath(pending['path']!, displayName: pending['name']);
     }
   }
 
   void _onEvent(Map<String, dynamic> e) {
     if (e['type'] == 'open') {
       final path = e['path'] as String?;
-      if (path != null) unawaited(_openPath(path));
+      final name = e['name'] as String?;
+      if (path != null) unawaited(_openPath(path, displayName: name));
     }
   }
 
-  Future<void> _openPath(String path) async {
+  String _contentFallbackName(String path) {
+    try {
+      final uri = Uri.parse(path);
+      final seg = uri.pathSegments.isNotEmpty ? uri.pathSegments.last : uri.path;
+      final decoded = Uri.decodeComponent(seg);
+      if (decoded.isNotEmpty && decoded.contains('.')) return decoded;
+    } catch (_) {}
+    return 'Video';
+  }
+
+  Future<void> _openPath(String path, {String? displayName}) async {
     if (!looksLikeVideo(path)) {
       if (mounted) {
         SlideSnackBar.show(context, message: 'That file is not a playable video', behavior: SnackBarBehavior.floating);
@@ -62,10 +73,19 @@ class _ViewerShellState extends State<ViewerShell> {
       return;
     }
     final content = path.startsWith('content:');
+    var title = displayName?.trim();
+    if (title == null || title.isEmpty) {
+      if (content) {
+        title = (await AndroidBridge.displayName(path))?.trim();
+      }
+      title = (title == null || title.isEmpty)
+          ? (content ? _contentFallbackName(path) : p.basename(path))
+          : title;
+    }
     final item = VideoItem(
       id: path,
       path: path,
-      title: content ? 'Imported video' : p.basename(path),
+      title: title,
       folder: content ? 'Imported' : p.dirname(path),
       size: content ? 0 : (File(path).existsSync() ? File(path).lengthSync() : 0),
       modified: DateTime.now(),

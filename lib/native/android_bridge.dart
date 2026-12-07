@@ -429,9 +429,28 @@ class AndroidBridge {
     return null;
   }
 
-  static Future<String?> pendingOpen() async {
+  /// Returns `{path, name?}` for a VIEW/SEND handoff, or null.
+  static Future<Map<String, String>?> pendingOpen() async {
     try {
-      return await _ch.invokeMethod<String>('pendingOpen');
+      final raw = await _ch.invokeMethod('pendingOpen');
+      if (raw is Map) {
+        final path = raw['path']?.toString();
+        if (path == null || path.isEmpty) return null;
+        final name = raw['name']?.toString();
+        return {
+          'path': path,
+          if (name != null && name.isNotEmpty) 'name': name,
+        };
+      }
+      // Backward compat if a plain string is returned.
+      if (raw is String && raw.isNotEmpty) return {'path': raw};
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<String?> displayName(String path) async {
+    try {
+      return await _ch.invokeMethod<String>('displayName', {'path': path});
     } catch (_) {
       return null;
     }
