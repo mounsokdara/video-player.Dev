@@ -555,11 +555,12 @@ Future<void> showItemsMenu(
   );
 }
 Future<void> showProperties(BuildContext context, VideoItem item) async {
+  final isContent = item.path.startsWith('content:');
   final file = File(item.path);
-  final exists = file.existsSync();
-  final stat = exists ? await file.stat() : null;
+  final exists = isContent || file.existsSync();
+  final stat = (!isContent && file.existsSync()) ? await file.stat() : null;
   var size = item.size;
-  if (exists) {
+  if (!isContent && file.existsSync()) {
     try {
       final n = file.lengthSync();
       if (n > 0) size = n;
@@ -568,12 +569,16 @@ Future<void> showProperties(BuildContext context, VideoItem item) async {
   if (size <= 0) size = await AndroidBridge.fileSize(item.path);
   final info = await AndroidBridge.mediaInfo(item.path);
   if (!context.mounted) return;
+  final infoSize = (info?['size'] as num?)?.toInt();
+  if (infoSize != null && infoSize > 0) size = infoSize;
   final fps = (info?['fps'] as num?)?.toDouble() ?? item.fps;
   final bitrate = (info?['bitrate'] as num?)?.toInt() ?? item.bitrate;
   final frames = (info?['frameCount'] as num?)?.toInt() ?? item.frameCount;
   final width = (info?['width'] as num?)?.toInt() ?? item.width;
   final height = (info?['height'] as num?)?.toInt() ?? item.height;
   final durationMs = (info?['durationMs'] as num?)?.toInt();
+  final displayName = (info?['displayName'] as String?)?.trim();
+  final title = (displayName != null && displayName.isNotEmpty) ? displayName : item.title;
   String fpsLabel;
   if (fps == null || fps <= 0) {
     fpsLabel = '-';
@@ -582,21 +587,25 @@ Future<void> showProperties(BuildContext context, VideoItem item) async {
   } else {
     fpsLabel = '${fps.toStringAsFixed(2)} fps';
   }
+  final mime = item.mime ?? (info?['mime'] as String?) ?? (isContent ? 'video/*' : 'video/${item.extension}');
+  final container = item.extension.isNotEmpty
+      ? item.extension.toUpperCase()
+      : (mime.contains('/') ? mime.split('/').last.toUpperCase() : '-');
   final rows = <(String, String)>[
-    ('Name', item.title),
+    ('Name', title),
     ('Path', item.path),
-    ('Folder', item.folder),
-    ('Size', '${formatBytes(size)}  ($size bytes)'),
-    ('Duration', durationMs != null ? formatDuration(Duration(milliseconds: durationMs)) : formatDuration(item.duration)),
+    ('Folder', isContent ? 'Opened from another app' : item.folder),
+    ('Size', size > 0 ? '${formatBytes(size)}  ($size bytes)' : '-'),
+    ('Duration', durationMs != null && durationMs > 0 ? formatDuration(Duration(milliseconds: durationMs)) : formatDuration(item.duration)),
     ('Resolution', width > 0 && height > 0 ? '$width×$height' : item.resolutionLabel),
-    ('Width', '$width px'),
-    ('Height', '$height px'),
+    ('Width', width > 0 ? '$width px' : '-'),
+    ('Height', height > 0 ? '$height px' : '-'),
     ('Frame rate', fpsLabel),
     ('Frame count', frames != null && frames > 0 ? '$frames' : '-'),
     ('Bitrate', bitrate != null && bitrate > 0 ? '${(bitrate / 1000).toStringAsFixed(0)} kbps' : '-'),
     ('Aspect', width > 0 && height > 0 ? (width / height).toStringAsFixed(4) : '-'),
-    ('Container', item.extension.toUpperCase()),
-    ('MIME', item.mime ?? (info?['mime'] as String?) ?? 'video/${item.extension}'),
+    ('Container', container),
+    ('MIME', mime),
     ('Created', item.created != null ? DateFormat.yMMMMd().add_Hms().format(item.created!) : '-'),
     ('Modified', DateFormat.yMMMMd().add_Hms().format(stat?.modified ?? item.modified)),
     ('Accessed', stat != null ? DateFormat.yMMMMd().add_Hms().format(stat.accessed) : '-'),
@@ -607,7 +616,13 @@ Future<void> showProperties(BuildContext context, VideoItem item) async {
     ('App', '${AboutInfo.name} v${AboutInfo.displayVersionWithCode}'),
     ('Build', AboutInfo.channelName),
     ('Resume', '${(item.progress * 100).toStringAsFixed(1)}%'),
-    ('Storage', item.path.contains('usb') ? 'USB / OTG' : item.path.contains('sdcard') || item.path.contains('/storage/') && !item.path.contains('emulated') ? 'SD card / volume' : 'Internal'),
+    ('Storage', isContent
+        ? 'Content provider (shared)'
+        : item.path.contains('usb')
+            ? 'USB / OTG'
+            : item.path.contains('sdcard') || item.path.contains('/storage/') && !item.path.contains('emulated')
+                ? 'SD card / volume'
+                : 'Internal'),
   ];
   await showAppSheet<void>(
     context: context,

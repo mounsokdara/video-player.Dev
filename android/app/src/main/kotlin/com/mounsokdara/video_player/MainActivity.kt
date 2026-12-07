@@ -424,8 +424,12 @@ open class MainActivity : FlutterActivity() {
                         }
                         "fileSize" -> {
                             val path = call.argument<String>("path") ?: ""
-                            val f = File(path)
-                            result.success(if (f.exists()) f.length() else 0L)
+                            if (path.startsWith("content:")) {
+                                result.success(queryOpenableSize(Uri.parse(path)))
+                            } else {
+                                val f = File(path.removePrefix("file://"))
+                                result.success(if (f.exists()) f.length() else 0L)
+                            }
                         }
                         "mediaInfo" -> {
                             val path = call.argument<String>("path")
@@ -511,8 +515,7 @@ open class MainActivity : FlutterActivity() {
         previewBoundPath = null
         val r = MediaMetadataRetriever()
         try {
-            val file = File(path)
-            if (file.exists()) r.setDataSource(path) else r.setDataSource(this, Uri.parse(path))
+            setRetrieverDataSource(r, path)
             previewRetriever = r
             previewBoundPath = path
         } catch (_: Exception) {
@@ -619,8 +622,7 @@ open class MainActivity : FlutterActivity() {
     private fun captureFrame(path: String, positionMs: Long, title: String, ext: String, mime: String): String? {
         val retriever = MediaMetadataRetriever()
         return try {
-            val file = File(path)
-            if (file.exists()) retriever.setDataSource(path) else retriever.setDataSource(this, Uri.parse(path))
+            setRetrieverDataSource(retriever, path)
             val bitmap = retriever.getFrameAtTime(positionMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 ?: retriever.frameAtTime
                 ?: return null
@@ -643,8 +645,7 @@ open class MainActivity : FlutterActivity() {
         val retriever = MediaMetadataRetriever()
         val map = HashMap<String, Any?>()
         try {
-            val file = File(path)
-            if (file.exists()) retriever.setDataSource(path) else retriever.setDataSource(this, Uri.parse(path))
+            setRetrieverDataSource(retriever, path)
             fun meta(key: Int) = retriever.extractMetadata(key)
             var width = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             var height = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
@@ -667,11 +668,35 @@ open class MainActivity : FlutterActivity() {
             map["mime"] = mime
             map["fps"] = fps
             map["frameCount"] = frames
+            if (path.startsWith("content:")) {
+                val uri = Uri.parse(path)
+                if (map["displayName"] == null) map["displayName"] = queryDisplayName(uri)
+                val sz = queryOpenableSize(uri)
+                if (sz > 0) map["size"] = sz
+            } else {
+                val f = File(path.removePrefix("file://"))
+                if (f.exists()) map["size"] = f.length()
+            }
             mergeExtractor(path, map)
         } catch (_: Exception) {
         } finally {
             try {
                 retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+        // If retriever produced no real media fields, try extractor (content:// often needs this).
+        val dur0 = (map["durationMs"] as? Number)?.toLong() ?: 0L
+        val w0 = (map["width"] as? Number)?.toInt() ?: 0
+        if (map.isEmpty() || (dur0 <= 0L && w0 <= 0)) {
+            try {
+                mergeExtractor(path, map)
+                if (path.startsWith("content:")) {
+                    val uri = Uri.parse(path)
+                    if (map["displayName"] == null) map["displayName"] = queryDisplayName(uri)
+                    val sz = queryOpenableSize(uri)
+                    if (sz > 0) map["size"] = sz
+                }
             } catch (_: Exception) {
             }
         }
@@ -681,8 +706,7 @@ open class MainActivity : FlutterActivity() {
     private fun mergeExtractor(path: String, map: HashMap<String, Any?>) {
         val extractor = MediaExtractor()
         try {
-            if (path.startsWith("content:")) extractor.setDataSource(this, Uri.parse(path), null)
-            else extractor.setDataSource(path)
+            setExtractorDataSource(extractor, path)
             for (i in 0 until extractor.trackCount) {
                 val format = extractor.getTrackFormat(i)
                 val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
@@ -806,6 +830,60 @@ open class MainActivity : FlutterActivity() {
                 return uri.toString()
             }
         }
+    }
+
+
+    /** Prefer a FileDescriptor for content:// — many providers fail with setDataSource(context, uri) alone. */
+    private fun setRetrieverDataSource(retriever: MediaMetadataRetriever, path: String) {
+        if (path.startsWith("content:") || path.startsWith("android.resource:")) {
+            val uri = Uri.parse(path)
+            try {
+                contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                    retriever.setDataSource(pfd.fileDescriptor)
+                    return
+                }
+            } catch (_: Exception) {
+            }
+            retriever.setDataSource(this, uri)
+            return
+        }
+        val file = File(path.removePrefix("file://"))
+        if (file.exists()) {
+            retriever.setDataSource(file.absolutePath)
+        } else {
+            retriever.setDataSource(this, Uri.parse(path))
+        }
+    }
+
+    private fun setExtractorDataSource(extractor: MediaExtractor, path: String) {
+        if (path.startsWith("content:") || path.startsWith("android.resource:")) {
+            val uri = Uri.parse(path)
+            try {
+                contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                    extractor.setDataSource(pfd.fileDescriptor)
+                    return
+                }
+            } catch (_: Exception) {
+            }
+            extractor.setDataSource(this, uri, null)
+            return
+        }
+        val file = File(path.removePrefix("file://"))
+        if (file.exists()) {
+            extractor.setDataSource(file.absolutePath)
+        } else {
+            extractor.setDataSource(this, Uri.parse(path), null)
+        }
+    }
+
+    private fun queryOpenableSize(uri: Uri): Long {
+        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val i = c.getColumnIndex(OpenableColumns.SIZE)
+                if (i >= 0 && !c.isNull(i)) return c.getLong(i)
+            }
+        }
+        return 0L
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -972,7 +1050,7 @@ open class MainActivity : FlutterActivity() {
         var d = 0L
         val r = MediaMetadataRetriever()
         try {
-            r.setDataSource(path)
+            setRetrieverDataSource(r, path)
             d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         } catch (_: Throwable) {
         } finally {
