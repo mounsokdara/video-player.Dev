@@ -247,12 +247,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (!reuse) await PlaybackSession.stop();
     if (!mounted || gen != _openGen) return;
 
-    final list = playlist ?? visible;
-    final i = list.indexWhere((v) => v.id == item.id);
+    var list = playlist ?? visible;
+    var i = list.indexWhere((v) => v.id == item.id);
+    // The list can be empty or no longer hold the tapped video (it may change
+    // during the awaits above). PlayerPage needs at least that one item.
+    if (i < 0) {
+      list = [item, ...list];
+      i = 0;
+    }
     await nav.push(PlayerSlideRoute(
       page: PlayerPage(
         playlist: list,
-        index: i < 0 ? 0 : i,
+        index: i,
         onChanged: () => setState(() {}),
       ),
     ));
