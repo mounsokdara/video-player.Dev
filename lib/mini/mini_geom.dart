@@ -17,6 +17,12 @@ class MiniGeom {
   static const arrowMaxW = 28.0;
   static const arrowH = 96.0;
   static const parkT = 0.6;
+  static const flingMinV = 350.0;
+  static const flingDismissV = 1100.0;
+  static const flingIdleMs = 90;
+  static const flingDrag = 0.02;
+  static const springStiffness = 420.0;
+  static const springRatio = 0.55;
 }
 
 class MiniPhysics {
