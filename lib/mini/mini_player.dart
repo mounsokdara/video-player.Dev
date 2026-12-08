@@ -48,6 +48,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   late final AnimationController _anim;
   late final AnimationController _springX;
   late final AnimationController _springY;
+  late final AnimationController _springW;
+  late final AnimationController _lift;
+  VelocityTracker _wVel = VelocityTracker.withKind(PointerDeviceKind.touch);
+  double _releaseWVel = 0;
   VelocityTracker _vel = VelocityTracker.withKind(PointerDeviceKind.touch);
   Duration _lastMoveStamp = Duration.zero;
   Animation<Offset>? _posAnim;
@@ -96,24 +100,58 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     });
     _springX = AnimationController.unbounded(vsync: this)..addListener(_onSpring);
     _springY = AnimationController.unbounded(vsync: this)..addListener(_onSpring);
+    _springW = AnimationController.unbounded(vsync: this)..addListener(_onSpring);
+    _lift = AnimationController.unbounded(vsync: this, value: 1.0)
+      ..addListener(() {
+        if (mounted) setState(() {});
+      });
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointer);
     _bind();
   }
 
-  bool get _springing => _springX.isAnimating || _springY.isAnimating;
+  bool get _springing =>
+      _springX.isAnimating || _springY.isAnimating || _springW.isAnimating;
 
   void _stopSpring() {
     if (_springX.isAnimating) _springX.stop();
     if (_springY.isAnimating) _springY.stop();
+    if (_springW.isAnimating) _springW.stop();
+  }
+
+  void _liftTo(double target, {required double stiffness, required double ratio}) {
+    final spring = SpringDescription.withDampingRatio(
+      mass: 1,
+      stiffness: stiffness,
+      ratio: ratio,
+    );
+    _lift.animateWith(
+      SpringSimulation(
+        spring,
+        _lift.value,
+        target,
+        _lift.velocity,
+        tolerance: const Tolerance(distance: 0.0005, velocity: 0.01),
+      ),
+    );
   }
 
   void _onSpring() {
     if (!mounted) return;
     final screen = _screen;
+    if (_springW.isAnimating) {
+      final hi = MiniPhysics.maxWFor(screen, _video);
+      final lo = math.min(MiniGeom.minW, hi) * 0.85;
+      _w = _springW.value.clamp(lo, hi * 1.1).toDouble();
+    }
     final h = _h;
-    // Keep the bounce inside the screen so the park arrow never flashes.
-    final x = _springX.value.clamp(0.0, math.max(0.0, screen.width - _w)).toDouble();
-    final y = _springY.value.clamp(0.0, math.max(0.0, screen.height - h)).toDouble();
+    // Let the bounce poke a little past the edge, never far off screen.
+    const over = MiniGeom.bounceOver;
+    final x = _springX.value
+        .clamp(-over, math.max(0.0, screen.width - _w) + over)
+        .toDouble();
+    final y = _springY.value
+        .clamp(0.0, math.max(0.0, screen.height - h) + over)
+        .toDouble();
     setState(() => _pos = Offset(x, y));
   }
 
@@ -142,6 +180,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _anim.dispose();
     _springX.dispose();
     _springY.dispose();
+    _springW.dispose();
+    _lift.dispose();
     try {
       _ctrl?.removeListener(_onTick);
     } catch (_) {}
@@ -190,7 +230,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   bool get _pinching => _multi && _gestureActive;
 
   double _overhang(Offset pos) {
-    if (_parked || _pinching) return 0;
+    if (_parked || _pinching || _springing) return 0;
     final screenW = _screen.width;
     if (pos.dx < 0) return -pos.dx;
     if (pos.dx + _w > screenW) return pos.dx + _w - screenW;
@@ -204,7 +244,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       if (pos.dx + _w / 2 < screenW / 2) return -1;
       return 1;
     }
-    if (_pinching) return 0;
+    if (_pinching || _springing) return 0;
     final screenW = _screen.width;
     if (pos.dx < 0) return -1;
     if (pos.dx + _w > screenW) return 1;
@@ -377,6 +417,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       _moved = true;
       _multi = true;
       _dragArmed = true;
+      _wVel = VelocityTracker.withKind(PointerDeviceKind.touch);
+      _wVel.addPosition(e.timeStamp, Offset(_w, 0));
       DeveloperLog.append('mini: finger ${_fingers.length} down${onCard ? '' : ' outside the card'}');
     }
     _rebase();
@@ -386,22 +428,30 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (!_gestureActive || _dismissed || !_fingers.containsKey(e.pointer)) return;
     _fingers[e.pointer] = e.position;
     final focal = _focal;
-    if (_fingers.length == 1) {
-      _vel.addPosition(e.timeStamp, focal);
-      _lastMoveStamp = e.timeStamp;
-    }
+    _lastMoveStamp = e.timeStamp;
+    if (_fingers.length == 1) _vel.addPosition(e.timeStamp, focal);
     if (!_dragArmed) {
       if ((focal - _gStartFocal).distance <= _slop) return;
       _dragArmed = true;
       _rebase();
     }
-    if ((focal - _gStartFocal).distance > _slop) _moved = true;
+    if ((focal - _gStartFocal).distance > _slop) {
+      if (!_moved && _fingers.length == 1) {
+        _liftTo(
+          MiniGeom.liftScale,
+          stiffness: MiniGeom.liftStiffness,
+          ratio: MiniGeom.liftRatio,
+        );
+      }
+      _moved = true;
+    }
 
     var targetW = _startW;
     if (_fingers.length >= 2) {
       _moved = true;
       targetW = math.max(_startW * (_span / _baseSpan), _slop);
     }
+    if (_multi) _wVel.addPosition(e.timeStamp, Offset(targetW, 0));
     final scale = _startW == 0 ? 1.0 : targetW / _startW;
     final newPos = focal - _parentOrigin - _anchorInWidget * scale;
     setState(() {
@@ -419,6 +469,18 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     }
     _capture.value = false;
     var release = Offset.zero;
+    _releaseWVel = 0;
+    if (_multi && e is PointerUpEvent) {
+      final idleMs = (e.timeStamp - _lastMoveStamp).inMilliseconds;
+      if (idleMs <= MiniGeom.flingIdleMs) {
+        _releaseWVel = _wVel
+            .getVelocity()
+            .pixelsPerSecond
+            .dx
+            .clamp(-MiniGeom.widthMaxV, MiniGeom.widthMaxV)
+            .toDouble();
+      }
+    }
     if (!_multi && e is PointerUpEvent) {
       // A pause before lifting means the user stopped: no fling.
       final idleMs = (e.timeStamp - _lastMoveStamp).inMilliseconds;
@@ -498,6 +560,11 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   }
 
   void _settle([Offset velocity = Offset.zero]) {
+    _liftTo(
+      1.0,
+      stiffness: MiniGeom.dropStiffness,
+      ratio: MiniGeom.dropRatio,
+    );
     final screen = _screen;
     final video = _video;
     final settledW = MiniPhysics.clampW(_w, screen, video);
@@ -550,13 +617,11 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         _parked = false;
         _parkSide = 0;
       });
-      if (!_multi && (settledW - _w).abs() < 0.5) {
-        _springSettle(fromPos, to, velocity, settledW);
-        return;
-      }
+      _springSettle(fromPos, to, velocity, settledW);
+      return;
     }
     final dist = math.max((to - fromPos).distance, (settledW - _w).abs());
-    final ms = (220 + dist * 0.45).clamp(220, 700).round();
+    final ms = (340 + dist * 0.6).clamp(340, 950).round();
     _animate(fromPos, to, _w, settledW, ms, () {
       _pos = to;
       _w = settledW;
@@ -573,18 +638,32 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       stiffness: MiniGeom.springStiffness,
       ratio: MiniGeom.springRatio,
     );
+    final widthSpring = SpringDescription.withDampingRatio(
+      mass: 1,
+      stiffness: MiniGeom.widthStiffness,
+      ratio: MiniGeom.widthRatio,
+    );
     const tol = Tolerance(distance: 0.4, velocity: 6);
+    const widthTol = Tolerance(distance: 0.3, velocity: 4);
+    // Cap the release speed so the bounce stays small and controlled.
+    final speed = velocity.distance;
+    final cap = MiniGeom.flingMaxV;
+    final v = speed > cap ? velocity * (cap / speed) : velocity;
+    final fromW = _w;
+    _springW.value = fromW;
     _springX.value = from.dx;
     _springY.value = from.dy;
-    _w = settledW;
+    final fw = _springW.animateWith(
+      SpringSimulation(widthSpring, fromW, settledW, _releaseWVel, tolerance: widthTol),
+    );
     final fx = _springX.animateWith(
-      SpringSimulation(spring, from.dx, to.dx, velocity.dx, tolerance: tol),
+      SpringSimulation(spring, from.dx, to.dx, v.dx, tolerance: tol),
     );
     final fy = _springY.animateWith(
-      SpringSimulation(spring, from.dy, to.dy, velocity.dy, tolerance: tol),
+      SpringSimulation(spring, from.dy, to.dy, v.dy, tolerance: tol),
     );
     // A new touch cancels both tickers, so this only runs on a full settle.
-    unawaited(Future.wait<void>([fx, fy]).whenComplete(() {
+    unawaited(Future.wait<void>([fx, fy, fw]).whenComplete(() {
       if (!mounted) return;
       setState(() {
         _pos = to;
@@ -609,7 +688,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final fromPos = _rawPos;
     final to = Offset(targetX, targetY);
     final dist = (to - fromPos).distance;
-    final ms = (220 + dist * 0.45).clamp(220, 700).round();
+    final ms = (340 + dist * 0.6).clamp(340, 950).round();
     setState(() {
       _parked = false;
       _parkSide = 0;
@@ -756,7 +835,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
           top: pos.dy,
           width: _w,
           height: h,
-          child: Opacity(
+          child: Transform.scale(
+            scale: _lift.value,
+            child: Opacity(
             opacity: opacity,
             child: IgnorePointer(
               ignoring: _dismissed || opacity < 0.1,
@@ -840,6 +921,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                 ),
               ),
             ),
+          ),
           ),
         ),
         if (showArrow)

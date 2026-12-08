@@ -21,8 +21,18 @@ class MiniGeom {
   static const flingDismissV = 1100.0;
   static const flingIdleMs = 90;
   static const flingDrag = 0.02;
-  static const springStiffness = 420.0;
-  static const springRatio = 0.55;
+  static const springStiffness = 170.0;
+  static const springRatio = 0.6;
+  static const flingMaxV = 2000.0;
+  static const bounceOver = 24.0;
+  static const widthStiffness = 200.0;
+  static const widthRatio = 0.45;
+  static const widthMaxV = 900.0;
+  static const liftScale = 1.06;
+  static const liftStiffness = 400.0;
+  static const liftRatio = 0.75;
+  static const dropStiffness = 240.0;
+  static const dropRatio = 0.35;
 }
 
 class MiniPhysics {
