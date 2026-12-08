@@ -383,9 +383,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       _rebase();
     }
     if ((focal - _gStartFocal).distance > _slop) {
-      if (!_moved && !_multi) {
-        _liftTo(1.0 + MiniGeom.liftAmount, MiniGeom.liftK, MiniGeom.liftZ);
-      }
       _moved = true;
     }
 
@@ -692,8 +689,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _fly(
       to: to,
       w: settledW,
-      stiffness: MiniGeom.posK,
-      zeta: MiniGeom.posZ,
+      // The soft, bouncy spring is kept for resizing; a drag snaps quickly.
+      stiffness: _multi ? MiniGeom.posK : MiniGeom.dragK,
+      zeta: _multi ? MiniGeom.posZ : MiniGeom.dragZ,
       velocity: velocity,
       widthVelocity: widthVelocity,
     );
