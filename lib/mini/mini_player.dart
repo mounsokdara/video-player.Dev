@@ -88,9 +88,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   Size? _lastScreen;
 
   double _startW = MiniGeom.defW;
-  // Finger-space values behind the rubber-banded width and top edge.
-  double _startRawW = MiniGeom.defW;
-  double _startRubberY = 0;
   Offset _startPos = Offset.zero;
   Offset _parentOrigin = Offset.zero;
   Offset _anchorInWidget = Offset.zero;
@@ -323,13 +320,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final cardGlobal = box?.localToGlobal(Offset.zero) ?? Offset.zero;
     _startW = _w;
     _startPos = _rawPos;
-    // A new finger can land while the card is stretched past a limit. Undo
-    // the rubber band here so the next move does not apply it a second time.
-    _startRawW = _hardW(_w);
-    final top = _safe.top;
-    _startRubberY = _multi && _startPos.dy < top
-        ? (_startPos.dy - top) / MiniGeom.rubber - (_startPos.dy - top)
-        : 0;
     _parentOrigin = cardGlobal - _startPos;
     _anchorInWidget = _focal - _parentOrigin - _startPos;
     _baseSpan = math.max(_span, _slop);
@@ -389,17 +379,12 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     var targetW = _startW;
     if (_fingers.length >= 2) {
       _moved = true;
-      targetW = _softW(math.max(_startRawW * (_span / _baseSpan), _slop));
+      // Free resize with no resistance; release springs back. 48 only keeps the layout drawable.
+      targetW = math.max(_startW * (_span / _baseSpan), 48.0);
     }
     if (_multi) _wVel.addPosition(e.timeStamp, Offset(targetW, 0));
     final scale = _startW == 0 ? 1.0 : targetW / _startW;
-    var newPos = focal - _parentOrigin - _anchorInWidget * scale;
-    newPos = newPos.translate(0, _startRubberY);
-    // Resistance is for resizing only; a one-finger drag follows the finger.
-    final top = _safe.top;
-    if (_multi && newPos.dy < top) {
-      newPos = Offset(newPos.dx, top + (newPos.dy - top) * MiniGeom.rubber);
-    }
+    final newPos = focal - _parentOrigin - _anchorInWidget * scale;
     setState(() {
       _w = targetW;
       _pos = newPos;
@@ -514,23 +499,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _sl.target = target;
     _sl.configure(stiffness: stiffness, zeta: zeta);
     _startTicker();
-  }
-
-  double _softW(double w) {
-    final hi = MiniPhysics.maxWFor(_screen, _video);
-    final lo = math.min(MiniGeom.minW, hi);
-    if (w > hi) return hi + (w - hi) * MiniGeom.rubber;
-    if (w < lo) return lo - (lo - w) * MiniGeom.rubber;
-    return w;
-  }
-
-  /// Inverse of [_softW].
-  double _hardW(double w) {
-    final hi = MiniPhysics.maxWFor(_screen, _video);
-    final lo = math.min(MiniGeom.minW, hi);
-    if (w > hi) return hi + (w - hi) / MiniGeom.rubber;
-    if (w < lo) return lo - (lo - w) / MiniGeom.rubber;
-    return w;
   }
 
   void _fly({
@@ -690,8 +658,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       to: to,
       w: settledW,
       // The soft, bouncy spring is kept for resizing; a drag snaps quickly.
-      stiffness: _multi ? MiniGeom.posK : MiniGeom.dragK,
-      zeta: _multi ? MiniGeom.posZ : MiniGeom.dragZ,
+      stiffness: MiniGeom.posK,
+      zeta: MiniGeom.posZ,
       velocity: velocity,
       widthVelocity: widthVelocity,
     );
