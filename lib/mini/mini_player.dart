@@ -327,7 +327,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     // the rubber band here so the next move does not apply it a second time.
     _startRawW = _hardW(_w);
     final top = _safe.top;
-    _startRubberY = _startPos.dy < top
+    _startRubberY = _multi && _startPos.dy < top
         ? (_startPos.dy - top) / MiniGeom.rubber - (_startPos.dy - top)
         : 0;
     _parentOrigin = cardGlobal - _startPos;
@@ -398,9 +398,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final scale = _startW == 0 ? 1.0 : targetW / _startW;
     var newPos = focal - _parentOrigin - _anchorInWidget * scale;
     newPos = newPos.translate(0, _startRubberY);
-    // Rubber-band above the top instead of letting the card leave the screen.
+    // Resistance is for resizing only; a one-finger drag follows the finger.
     final top = _safe.top;
-    if (newPos.dy < top) {
+    if (_multi && newPos.dy < top) {
       newPos = Offset(newPos.dx, top + (newPos.dy - top) * MiniGeom.rubber);
     }
     setState(() {
