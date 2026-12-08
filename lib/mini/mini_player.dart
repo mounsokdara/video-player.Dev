@@ -88,6 +88,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   Size? _lastScreen;
 
   double _startW = MiniGeom.defW;
+  // Finger-space values behind the rubber-banded width and top edge.
+  double _startRawW = MiniGeom.defW;
+  double _startRubberY = 0;
   Offset _startPos = Offset.zero;
   Offset _parentOrigin = Offset.zero;
   Offset _anchorInWidget = Offset.zero;
@@ -320,6 +323,13 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final cardGlobal = box?.localToGlobal(Offset.zero) ?? Offset.zero;
     _startW = _w;
     _startPos = _rawPos;
+    // A new finger can land while the card is stretched past a limit. Undo
+    // the rubber band here so the next move does not apply it a second time.
+    _startRawW = _hardW(_w);
+    final top = _safe.top;
+    _startRubberY = _startPos.dy < top
+        ? (_startPos.dy - top) / MiniGeom.rubber - (_startPos.dy - top)
+        : 0;
     _parentOrigin = cardGlobal - _startPos;
     _anchorInWidget = _focal - _parentOrigin - _startPos;
     _baseSpan = math.max(_span, _slop);
@@ -382,11 +392,12 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     var targetW = _startW;
     if (_fingers.length >= 2) {
       _moved = true;
-      targetW = _softW(math.max(_startW * (_span / _baseSpan), _slop));
+      targetW = _softW(math.max(_startRawW * (_span / _baseSpan), _slop));
     }
     if (_multi) _wVel.addPosition(e.timeStamp, Offset(targetW, 0));
     final scale = _startW == 0 ? 1.0 : targetW / _startW;
     var newPos = focal - _parentOrigin - _anchorInWidget * scale;
+    newPos = newPos.translate(0, _startRubberY);
     // Rubber-band above the top instead of letting the card leave the screen.
     final top = _safe.top;
     if (newPos.dy < top) {
@@ -513,6 +524,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final lo = math.min(MiniGeom.minW, hi);
     if (w > hi) return hi + (w - hi) * MiniGeom.rubber;
     if (w < lo) return lo - (lo - w) * MiniGeom.rubber;
+    return w;
+  }
+
+  /// Inverse of [_softW].
+  double _hardW(double w) {
+    final hi = MiniPhysics.maxWFor(_screen, _video);
+    final lo = math.min(MiniGeom.minW, hi);
+    if (w > hi) return hi + (w - hi) / MiniGeom.rubber;
+    if (w < lo) return lo - (lo - w) / MiniGeom.rubber;
     return w;
   }
 
