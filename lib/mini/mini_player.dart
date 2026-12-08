@@ -657,8 +657,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _fly(
       to: to,
       w: settledW,
-      stiffness: MiniGeom.dragK,
-      zeta: MiniGeom.dragZ,
+      stiffness: MiniGeom.posK,
+      zeta: MiniGeom.posZ,
       velocity: velocity,
       widthVelocity: widthVelocity,
     );

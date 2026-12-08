@@ -28,10 +28,10 @@ class MiniGeom {
 
   // Springs: stiffness (k) and damping ratio (z); z < 1 bounces.
   static const physicsStep = 1 / 240;
-  static const dragK = 420.0;
-  static const dragZ = 0.9;
-  static const widthK = 420.0;
-  static const widthZ = 1.0;
+  static const posK = 150.0;
+  static const posZ = 0.62;
+  static const widthK = 180.0;
+  static const widthZ = 0.5;
   static const parkK = 200.0;
   static const parkZ = 0.9;
   static const unparkK = 170.0;
