@@ -379,13 +379,12 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     var targetW = _startW;
     if (_fingers.length >= 2) {
       _moved = true;
-      targetW = MiniPhysics.clampW(_startW * (_span / _baseSpan), _screen, _video);
+      // Free resize; release springs back. 48 only keeps the layout drawable.
+      targetW = math.max(_startW * (_span / _baseSpan), 48.0);
     }
     if (_multi) _wVel.addPosition(e.timeStamp, Offset(targetW, 0));
     final scale = _startW == 0 ? 1.0 : targetW / _startW;
-    var newPos = focal - _parentOrigin - _anchorInWidget * scale;
-    // Hard stop at the top: no stretch, so nothing to spring back from.
-    newPos = Offset(newPos.dx, math.max(newPos.dy, _safe.top));
+    final newPos = focal - _parentOrigin - _anchorInWidget * scale;
     setState(() {
       _w = targetW;
       _pos = newPos;

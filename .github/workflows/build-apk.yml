@@ -181,6 +181,18 @@ jobs:
           export PUB_CACHE="$FD_APP/.pub-cache"
           "$FD_FLUTTER/bin/flutter" config --no-analytics
           "$FD_FLUTTER/bin/flutter" pub get --enforce-lockfile
+      - name: Install the NDK first (retry, Gradle's own download can fail)
+        run: |
+          ndkVer=$(grep -rhE 'ndkVersion.*"[0-9]+\.[0-9]+\.[0-9]+"' "$FD_FLUTTER/packages/flutter_tools/gradle" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          test -n "$ndkVer" || { echo "::error::could not read Flutter's ndkVersion"; exit 1; }
+          sdkTool="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for attempt in 1 2 3 4 5; do
+            if yes | "$sdkTool" --install "ndk;$ndkVer" > /tmp/ndk.log && test -f "$ANDROID_HOME/ndk/$ndkVer/source.properties"; then exit 0; fi
+            echo "NDK install attempt $attempt failed"; tail -5 /tmp/ndk.log
+            rm -rf "$ANDROID_HOME/ndk/$ndkVer"
+            sleep $(( attempt * 20 ))
+          done
+          echo "::error::NDK $ndkVer could not be installed"; exit 1
       - name: Build (identical to the F-Droid recipe, no signing key present)
         working-directory: /home/vagrant/build/com.mounsokdara.video_player
         run: |
