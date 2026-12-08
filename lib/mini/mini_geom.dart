@@ -17,22 +17,35 @@ class MiniGeom {
   static const arrowMaxW = 28.0;
   static const arrowH = 96.0;
   static const parkT = 0.6;
+
+  // Release / fling
   static const flingMinV = 350.0;
   static const flingDismissV = 1100.0;
+  static const flingMaxV = 1800.0;
   static const flingIdleMs = 90;
   static const flingDrag = 0.02;
-  static const springStiffness = 170.0;
-  static const springRatio = 0.6;
-  static const flingMaxV = 2000.0;
-  static const bounceOver = 24.0;
-  static const widthStiffness = 200.0;
-  static const widthRatio = 0.45;
   static const widthMaxV = 900.0;
-  static const liftScale = 1.06;
-  static const liftStiffness = 400.0;
-  static const liftRatio = 0.75;
-  static const dropStiffness = 240.0;
-  static const dropRatio = 0.35;
+  static const rubber = 0.35;
+
+  // Springs: stiffness (k) and damping ratio (z); z < 1 bounces.
+  static const physicsStep = 1 / 240;
+  static const posK = 150.0;
+  static const posZ = 0.62;
+  static const widthK = 180.0;
+  static const widthZ = 0.5;
+  static const parkK = 200.0;
+  static const parkZ = 0.9;
+  static const unparkK = 170.0;
+  static const unparkZ = 0.7;
+  static const dismissK = 300.0;
+  static const dismissZ = 1.0;
+
+  // Lift on grab, bouncy drop on release
+  static const liftAmount = 0.05;
+  static const liftK = 520.0;
+  static const liftZ = 0.8;
+  static const dropK = 260.0;
+  static const dropZ = 0.4;
 }
 
 class MiniPhysics {
