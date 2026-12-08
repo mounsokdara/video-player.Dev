@@ -25,16 +25,13 @@ class MiniGeom {
   static const flingIdleMs = 90;
   static const flingDrag = 0.02;
   static const widthMaxV = 900.0;
-  static const rubber = 0.35;
 
   // Springs: stiffness (k) and damping ratio (z); z < 1 bounces.
   static const physicsStep = 1 / 240;
-  static const posK = 150.0;
-  static const posZ = 0.62;
   static const dragK = 420.0;
   static const dragZ = 0.9;
-  static const widthK = 180.0;
-  static const widthZ = 0.5;
+  static const widthK = 420.0;
+  static const widthZ = 1.0;
   static const parkK = 200.0;
   static const parkZ = 0.9;
   static const unparkK = 170.0;
@@ -42,10 +39,7 @@ class MiniGeom {
   static const dismissK = 300.0;
   static const dismissZ = 1.0;
 
-  // Lift on grab, bouncy drop on release
-  static const liftAmount = 0.05;
-  static const liftK = 520.0;
-  static const liftZ = 0.8;
+  // Scale settle on release
   static const dropK = 260.0;
   static const dropZ = 0.4;
 }

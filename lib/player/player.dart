@@ -919,7 +919,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
         : (_portraitVideo ? w * 16 / 9 : w * 9 / 16);
     final cap916 = w * 16 / 9;
     final leave = ui.lerpDouble(math.min(128.0, usable * 0.18), 0, t)!;
-    final watchH = math.min(natural, math.min(cap916, usable - leave)).clamp(120.0, usable);
+    final watchH = math.min(natural, math.min(cap916, usable - leave)).clamp(math.min(120.0, usable), usable);
     return ui.lerpDouble(watchH, screen.height, t)!;
   }
 
@@ -1039,7 +1039,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     final t = _ytMaxAnimT();
     final watchLike = t < 0.85;
     final listW = ui.lerpDouble(
-      math.min(400.0, size.width * 0.36).clamp(240.0, size.width * 0.42),
+      math.min(400.0, size.width * 0.36).clamp(math.min(240.0, size.width * 0.42), size.width * 0.42),
       0,
       t,
     )!;
