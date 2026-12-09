@@ -73,7 +73,7 @@ Local-only Material 3 Android player. Playback uses its own engine (Android Medi
 
 - Mini player and full player are one card with one video frame: tap to grow it to full screen, minimize to shrink it back, both with a spring scale animation
 - In-app mini player scales to the screen, 16:9 landscape or 9:16 portrait
-- Stays inside the content area: clear of the bottom navigation bar and the side rail, with an even 16 px margin
+- No safe zone: the card can be dragged anywhere on screen and passes behind the bottom navigation bar and the side rail
 - Narrow card shows only previous / play / next, evenly spaced
 - Pinch to resize, park to an edge, swipe down to close
 - Quick gestures disabled while minimized

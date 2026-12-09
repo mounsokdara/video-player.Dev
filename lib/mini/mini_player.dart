@@ -30,6 +30,8 @@ class MiniPlayerOverlay extends StatefulWidget {
     required this.bottomInset,
     this.leftInset = 0,
     this.rightInset = 0,
+    this.navClipBottom = 0,
+    this.navClipLeft = 0,
     required this.request,
     required this.onChanged,
     required this.onGone,
@@ -40,6 +42,11 @@ class MiniPlayerOverlay extends StatefulWidget {
   final double bottomInset;
   final double leftInset;
   final double rightInset;
+
+  /// Height of the bottom navigation bar and width of the side rail. The card
+  /// is drawn behind them; both are 0 when there is none.
+  final double navClipBottom;
+  final double navClipLeft;
 
   /// What to play inside the card.
   final PlayerDockRequest request;
@@ -244,20 +251,16 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   Size get _screen => _lastScreen ?? MediaQuery.sizeOf(context);
 
-  Rect get _safe => MiniPhysics.safeZone(
-        _screen,
-        topInset: widget.pad.top,
-        bottomInset: widget.bottomInset,
-        leftInset: widget.leftInset,
-        rightInset: widget.rightInset,
-      );
+  Rect get _bounds => MiniPhysics.bounds(_screen);
 
   Size get _video => MiniPhysics.videoSize();
 
   double get _h => MiniPhysics.boxFor(_w, _video).height;
 
   Offset get _rawPos =>
-      _pos ?? MiniPhysics.defaultPos(_screen, _w, _h, _safe);
+      _pos ??
+      MiniPhysics.defaultPos(_screen, _w, _h,
+          bottomInset: widget.bottomInset, rightInset: widget.rightInset);
 
   bool get _pinching => _multi && _gestureActive;
 
@@ -298,20 +301,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
     _cancelFlight();
 
-    final safe = MiniPhysics.safeZone(
-      newSize,
-      topInset: widget.pad.top,
-      bottomInset: widget.bottomInset,
-      leftInset: widget.leftInset,
-      rightInset: widget.rightInset,
-    );
+    final safe = MiniPhysics.bounds(newSize);
     final video = MiniPhysics.videoSize();
     final newW = MiniPhysics.clampW(_w, newSize, video);
     final newH = MiniPhysics.boxFor(newW, video).height;
 
     if (_pos == null) {
       _w = newW;
-      _pos = MiniPhysics.defaultPos(newSize, newW, newH, safe);
+      _pos = MiniPhysics.defaultPos(newSize, newW, newH,
+          bottomInset: widget.bottomInset, rightInset: widget.rightInset);
       return;
     }
 
@@ -921,7 +919,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final settledW = MiniPhysics.clampW(_w, screen, video);
     final fromPos = _rawPos;
     final settledH = MiniPhysics.boxFor(settledW, video).height;
-    final safe = _safe;
+    final safe = _bounds;
     final dismissThresholdY = screen.height - (settledH * 0.4);
     final fling = !_multi && velocity.distance > MiniGeom.flingMinV;
     final probe = fling ? _project(fromPos, velocity) : fromPos;
@@ -998,7 +996,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final video = _video;
     final targetW = MiniPhysics.clampW(_w, _screen, video);
     final targetH = MiniPhysics.boxFor(targetW, video).height;
-    final safe = _safe;
+    final safe = _bounds;
     final targetX =
         side < 0 ? safe.left : math.max(safe.left, safe.right - targetW);
     final maxY = math.max(safe.top, safe.bottom - targetH);
@@ -1346,7 +1344,14 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final cardOpacity = _dismissed ? 0.0 : dragFade * appear * closeFade * dockFade;
     final interactive = !_wantFull && !_closingOut && t < 0.01;
 
-    return Stack(
+    // The navigation bar slides away with the dock and the card grows over the
+    // rail, so both clips shrink to nothing as the card opens.
+    final clipBottom = widget.navClipBottom * (1 - PlaybackSession.dockProgress.value.clamp(0.0, 1.0));
+    final clipLeft = widget.navClipLeft * (1 - t);
+
+    return ClipRect(
+      clipper: _BehindNavClip(left: clipLeft, bottom: clipBottom),
+      child: Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
@@ -1616,6 +1621,22 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
             ),
           ),
       ],
+    ),
     );
   }
+}
+
+/// Cuts away the part of the card that lies under the navigation bar or rail,
+/// which also lets touches there reach the bar.
+class _BehindNavClip extends CustomClipper<Rect> {
+  const _BehindNavClip({required this.left, required this.bottom});
+
+  final double left;
+  final double bottom;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(left, 0, size.width, math.max(0.0, size.height - bottom));
+
+  @override
+  bool shouldReclip(_BehindNavClip old) => old.left != left || old.bottom != bottom;
 }

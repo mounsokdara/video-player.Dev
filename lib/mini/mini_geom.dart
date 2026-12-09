@@ -107,14 +107,9 @@ class MiniPhysics {
     return w.clamp(lo, hi).toDouble();
   }
 
-  static Rect safeZone(Size area, {required double topInset, required double bottomInset, double leftInset = 0, double rightInset = 0}) {
-    const m = MiniGeom.safeInset;
-    final l = m + leftInset;
-    final t = topInset + MiniGeom.topGap;
-    final r = math.max(l, area.width - m - rightInset);
-    final b = math.max(t, area.height - m - bottomInset);
-    return Rect.fromLTRB(l, t, r, b);
-  }
+  /// The card may go anywhere on the screen: no margin and no safe zone. The
+  /// navigation bar and rail are drawn over it instead.
+  static Rect bounds(Size area) => Rect.fromLTWH(0, 0, area.width, area.height);
 
   static Offset edgeTarget(Offset p, double w, double h, Rect safe) {
     final leftX = safe.left;
@@ -124,10 +119,12 @@ class MiniPhysics {
     return Offset(goLeft ? leftX : rightX, p.dy.clamp(safe.top, maxY).toDouble());
   }
 
-  static Offset defaultPos(Size screen, double w, double h, Rect safe) {
+  /// Where a new card first appears: bottom right, just above the navigation bar.
+  static Offset defaultPos(Size screen, double w, double h, {required double bottomInset, double rightInset = 0}) {
+    const m = MiniGeom.safeInset;
     return Offset(
-      math.max(safe.left, safe.right - w),
-      math.max(safe.top, safe.bottom - h),
+      math.max(0.0, screen.width - m - rightInset - w),
+      math.max(0.0, screen.height - m - bottomInset - h),
     );
   }
 }

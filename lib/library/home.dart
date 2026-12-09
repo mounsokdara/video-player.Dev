@@ -798,8 +798,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     Widget shell(Widget child) => child;
 
-    // The dock sits above the whole screen (rail, bottom bar and all) so the
-    // full player can cover everything. Mini keeps clear of the navigation.
+    // The dock sits above the whole screen so the full player can cover
+    // everything. The mini card is clipped so it passes behind the rail and the
+    // bottom bar.
     final navBarH = _navH > 0 ? _navH - pad.bottom : (NavigationBarTheme.of(context).height ?? 80.0);
     final navBottom = !wide && tabs.length > 1 ? navBarH + pad.bottom : pad.bottom;
     Widget withDock(Widget page) {
@@ -819,6 +820,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   bottomInset: navBottom,
                   leftInset: wide ? 81.0 + pad.left : pad.left,
                   rightInset: pad.right,
+                  navClipBottom: !wide && tabs.length > 1 ? navBottom : 0.0,
+                  navClipLeft: wide ? 81.0 + pad.left : 0.0,
                   request: _dock!,
                   onChanged: () {
                     if (mounted) setState(() {});
