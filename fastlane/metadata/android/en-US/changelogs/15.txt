@@ -1,6 +1,6 @@
 v1.0.5.1
 ## Added:
-• Mini player rewrite: the mini player and the full player are now one card with one video frame. Opening grows the card with a spring scale animation, closing shrinks it back
+• Mini player rewrite: the mini player and the full player are now one card with one video frame. Opening grows the card with a spring scale animation, closing shrinks it back. The player controls (both Player styles) fade in and out smoothly and stay hidden in the mini player
 • Videos opened from other apps play in a standalone viewer; Back returns you to the other app
 • Import AI model: copy your own model files or list.json into the app's private data
 • Mini player: free resize that springs back with a bounce, plus a bouncy fling and drop, all on one spring physics engine

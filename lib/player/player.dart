@@ -952,7 +952,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     final Widget body;
     if (dockLink != null && dockLink.closing) {
       body = const ColoredBox(color: Colors.black);
-    } else if (dockLink != null && (!_full || dockLink.open.value < 0.999)) {
+    } else if (dockLink != null && dockLink.open.value < 0.35) {
       body = _dockStage(c, size);
     } else if (appSettings.playlistStyle == PlaylistUiStyle.youtube && _ytMaxAnim.value < 0.99) {
       body = _youtubePage(c, size, pad);
@@ -976,6 +976,20 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       },
       child: body,
     );
+  }
+
+  /// 0 while the dock is a small card, 1 once it is full screen. The player
+  /// UI (controls, YouTube details and list) fades in and out with it.
+  double get _dockFade {
+    final d = widget.dock;
+    if (d == null) return 1.0;
+    return ((d.open.value - 0.35) / 0.65).clamp(0.0, 1.0).toDouble();
+  }
+
+  Widget _dockFadeUi(Widget w) {
+    final f = _dockFade;
+    if (f >= 0.999) return w;
+    return IgnorePointer(ignoring: true, child: Opacity(opacity: f, child: w));
   }
 
   /// Just the picture, no chrome: shown inside the mini card and while the
@@ -1048,7 +1062,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   }) {
     final light = Theme.of(context).brightness == Brightness.light;
     final watchLike = t < 0.85;
-    final bg = Color.lerp(Theme.of(context).colorScheme.surface, Colors.black, t)!;
+    final bg = Color.lerp(Colors.black, Color.lerp(Theme.of(context).colorScheme.surface, Colors.black, t)!, _dockFade)!;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemBars.overlay(icons: (watchLike && light) ? Brightness.dark : Brightness.light, contrast: watchLike),
       child: Scaffold(
@@ -1089,11 +1103,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                     ),
                   ),
                 ),
-                SliverToBoxAdapter(child: _watchMeta()),
+                SliverToBoxAdapter(child: _dockFadeUi(_watchMeta())),
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                    child: _watchUpNextHeader(),
+                    child: _dockFadeUi(_watchUpNextHeader()),
                   ),
                 ),
                 SliverPadding(
@@ -1102,7 +1116,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                     delegate: SliverChildBuilderDelegate(
                       (_, i) => Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _watchQueueTile(i, scheme),
+                        child: _dockFadeUi(_watchQueueTile(i, scheme)),
                       ),
                       childCount: list.length,
                     ),
@@ -1195,7 +1209,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                           ignoring: t > 0.2,
                           child: Opacity(
                             opacity: (1 - t).clamp(0.0, 1.0),
-                            child: SingleChildScrollView(child: _watchMeta()),
+                            child: SingleChildScrollView(child: _dockFadeUi(_watchMeta())),
                           ),
                         ),
                       ),
@@ -1217,14 +1231,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _watchUpNextHeader(),
+                        _dockFadeUi(_watchUpNextHeader()),
                         const SizedBox(height: 4),
                         Expanded(
                           child: ListView.builder(
                             cacheExtent: 480,
                             padding: const EdgeInsets.only(right: 4),
                             itemCount: list.length,
-                            itemBuilder: (_, i) => _watchQueueTile(i, scheme),
+                            itemBuilder: (_, i) => _dockFadeUi(_watchQueueTile(i, scheme)),
                           ),
                         ),
                       ],
@@ -1403,12 +1417,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                 ),
               ),
             if (showUi && !locked && !watch)
-              HudLayer(
-                fabs: decodeHud(appSettings.hudFabsJson),
-                pad: pad,
-                onTap: (id) => unawaited(_runAction(id)),
+              Positioned.fill(
+                child: _dockFadeUi(
+                  HudLayer(
+                    fabs: decodeHud(appSettings.hudFabsJson),
+                    pad: pad,
+                    onTap: (id) => unawaited(_runAction(id)),
+                  ),
+                ),
               ),
-            if (showUi && !locked) ..._chrome(c, size, watch: watch, pad: pad),
+            if (showUi && !locked)
+              Positioned.fill(
+                child: _dockFadeUi(
+                  Stack(fit: StackFit.expand, children: _chrome(c, size, watch: watch, pad: pad)),
+                ),
+              ),
             if (_scrub != null && !(showUi && !locked)) _seekHud(c, pad),
             PlayerRippleLayer(
               size: size,
