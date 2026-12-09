@@ -673,7 +673,16 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   void _onArrowPanUpdate(DragUpdateDetails d) {
     if (!_arrowDragging) return;
-    setState(() => _pos = _rawPos + d.delta);
+    final next = _rawPos + d.delta;
+    // Horizontal overhang past the safe zone is the point of this drag (it's
+    // how the card parks off an edge), so only the vertical axis is clamped
+    // here, the same safe-zone bounds `_settle`/`_unpark` already use, so the
+    // card can never drift up into the top bar or down past the nav bar
+    // while the user is actively dragging the arrow.
+    final safe = _safe;
+    final maxY = math.max(safe.top, safe.bottom - _h);
+    final y = next.dy.clamp(safe.top, maxY).toDouble();
+    setState(() => _pos = Offset(next.dx, y));
   }
 
   void _onArrowPanEnd(DragEndDetails _) {

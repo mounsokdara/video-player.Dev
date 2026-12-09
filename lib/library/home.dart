@@ -66,6 +66,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   PlayerDockRequest? _dock;
   final GlobalKey _navKey = GlobalKey();
   double _navH = 0;
+  Size? _lastMetricsSize;
   String? _lastOpenPath;
   DateTime _lastOpenAt = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -291,6 +292,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       setState(() {});
     };
     _miniPlaying = PlaybackSession.controller?.value.isPlaying ?? false;
+  }
+
+  @override
+  void didChangeMetrics() {
+    // A rotation (including flipping to the reversed landscape, where the
+    // system bar's own inset can differ from plain landscape) can land a new
+    // orientation on a screen height that _navH was never measured against.
+    // Drop the stale measurement so the nav bar's reserved space falls back
+    // to the theoretical height for one frame instead of carrying over a
+    // gap sized for the orientation we just left.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final size = MediaQuery.sizeOf(context);
+      if (_lastMetricsSize != null && _lastMetricsSize != size && _navH > 0) {
+        setState(() => _navH = 0);
+      }
+      _lastMetricsSize = size;
+    });
   }
 
   @override
@@ -799,36 +818,49 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     Widget shell(Widget child) => child;
 
     // The dock sits above the whole screen (rail, bottom bar and all) so the
-    // full player can cover everything. Mini keeps clear of the navigation.
+    // full player can cover everything. Mini keeps clear of the navigation:
+    // while it's a mini card (not dockFull), its paint layer is clipped to
+    // the exact same left/bottom insets handed to MiniPlayerOverlay below,
+    // so the rail and the bottom nav bar always win the z-order there, even
+    // if a drag briefly pushes the card past its own safe zone. Once the
+    // player is actually opening full-screen, the clip lifts so it can cover
+    // the navigation as intended.
     final navBarH = _navH > 0 ? _navH - pad.bottom : (NavigationBarTheme.of(context).height ?? 80.0);
     final navBottom = !wide && tabs.length > 1 ? navBarH + pad.bottom : pad.bottom;
+    final railLeft = wide ? 81.0 + pad.left : pad.left;
     Widget withDock(Widget page) {
       if (_dock == null) return page;
+      final miniOverlay = Offstage(
+        offstage: !onTop && !PlaybackSession.dockFull,
+        child: IgnorePointer(
+          ignoring: !onTop && !PlaybackSession.dockFull,
+          child: MiniPlayerOverlay(
+            key: ValueKey('dock-${_dock!.serial}'),
+            pad: pad,
+            bottomInset: navBottom,
+            leftInset: railLeft,
+            rightInset: pad.right,
+            request: _dock!,
+            onChanged: () {
+              if (mounted) setState(() {});
+            },
+            onGone: () {
+              if (mounted) setState(() => _dock = null);
+            },
+          ),
+        ),
+      );
       return Stack(
         clipBehavior: Clip.hardEdge,
         children: [
           Positioned.fill(child: page),
           Positioned.fill(
-            child: Offstage(
-              offstage: !onTop && !PlaybackSession.dockFull,
-              child: IgnorePointer(
-                ignoring: !onTop && !PlaybackSession.dockFull,
-                child: MiniPlayerOverlay(
-                  key: ValueKey('dock-${_dock!.serial}'),
-                  pad: pad,
-                  bottomInset: navBottom,
-                  leftInset: wide ? 81.0 + pad.left : pad.left,
-                  rightInset: pad.right,
-                  request: _dock!,
-                  onChanged: () {
-                    if (mounted) setState(() {});
-                  },
-                  onGone: () {
-                    if (mounted) setState(() => _dock = null);
-                  },
-                ),
-              ),
-            ),
+            child: PlaybackSession.dockFull
+                ? miniOverlay
+                : ClipRect(
+                    clipper: _NavSafeClipper(left: railLeft, bottom: navBottom),
+                    child: miniOverlay,
+                  ),
           ),
         ],
       );
@@ -1769,4 +1801,28 @@ class _SearchPageState extends State<SearchPage> {
       ),
     );
   }
+}
+
+/// Clips painting to stay inside `left`/`bottom` of the box's own edges, so
+/// the mini player can never paint over the reserved rail or bottom-nav
+/// strip while it is docked as a mini card. These are the same insets passed
+/// to [MiniPlayerOverlay] as leftInset/bottomInset, kept in one place so the
+/// clip can never drift from the overlay's own safe zone. Layout/constraints
+/// for the clipped child are unaffected: only what gets drawn past that line
+/// is cut.
+class _NavSafeClipper extends CustomClipper<Rect> {
+  const _NavSafeClipper({required this.left, required this.bottom});
+  final double left;
+  final double bottom;
+
+  @override
+  Rect getClip(Size size) {
+    final l = left.clamp(0.0, size.width);
+    final h = (size.height - bottom).clamp(0.0, size.height);
+    return Rect.fromLTRB(l, 0, size.width, h);
+  }
+
+  @override
+  bool shouldReclip(covariant _NavSafeClipper oldClipper) =>
+      oldClipper.left != left || oldClipper.bottom != bottom;
 }
