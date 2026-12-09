@@ -107,12 +107,6 @@ class MiniPhysics {
     return w.clamp(lo, hi).toDouble();
   }
 
-  /// Full-screen bounds (only for free-drag cases). Prefer [safeZone] for physics.
-  static Rect bounds(Size area) => Rect.fromLTWH(0, 0, area.width, area.height);
-
-  /// Physics safe zone: keeps the mini card inside the visible frame so it
-  /// cannot pass through the measured nav bar / rail. Insets come from layout,
-  /// not hard-coded pixels. The visual clip group still handles paint order.
   static Rect safeZone(
     Size area, {
     required double topInset,
@@ -136,7 +130,6 @@ class MiniPhysics {
     return Offset(goLeft ? leftX : rightX, p.dy.clamp(safe.top, maxY).toDouble());
   }
 
-  /// Where a new card first appears: bottom right of the safe zone.
   static Offset defaultPos(Size screen, double w, double h, Rect safe) {
     return Offset(
       math.max(safe.left, safe.right - w),

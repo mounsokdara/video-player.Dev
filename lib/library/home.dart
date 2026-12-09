@@ -800,12 +800,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     Widget shell(Widget child) => child;
 
-    // The dock sits above the whole screen so the full player can cover
-    // everything. Mini card uses a clip group so it stays visually behind the
-    // rail and bottom bar without fighting paint order or hard-coded z.
     final navBarH = _navH > 0 ? _navH - pad.bottom : (NavigationBarTheme.of(context).height ?? 80.0);
     final navBottom = !wide && tabs.length > 1 ? navBarH + pad.bottom : pad.bottom;
-    // Measured rail width when present; avoids the old 81 px hard-code.
     final railW = _railW > 0 ? _railW : 0.0;
     final leftForMini = wide ? railW + pad.left : pad.left;
     Widget withDock(Widget page) {
@@ -920,7 +916,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
-  /// Keep rail width in sync on wide layouts (no hard-coded 81).
   void _measureRail() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final w = _railKey.currentContext?.size?.width ?? 0;
