@@ -1143,8 +1143,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                         if (ev.localPosition.dy <= pageH) _onFingerDown(ev, onCard: true);
                       }
                     : null,
-                child: DecoratedBox(
+                child: Material(
                   key: _cardKey,
+                  type: MaterialType.transparency,
+                  child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: scheme.surface,
                     boxShadow: [
@@ -1187,9 +1189,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                                      Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface, decoration: TextDecoration.none)),
                                       const SizedBox(height: 2),
-                                      Text(item?.folderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+                                      Text(item?.folderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.7), decoration: TextDecoration.none)),
                                     ],
                                   ),
                                 ),
@@ -1231,8 +1233,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                               child: LinearProgressIndicator(
                                 value: progress,
                                 minHeight: 2,
-                                backgroundColor: const Color.fromRGBO(127, 127, 127, 0.3),
-                                color: const Color(0xFFFF0000),
+                                backgroundColor: Colors.white24,
+                                color: const Color(0xFF9E8CFF),
                               ),
                             ),
                           ),
@@ -1249,6 +1251,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                       ),
                     ],
                   ),
+                ),
                 ),
               ),
             ),
@@ -1423,9 +1426,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                               mainAxisAlignment: MainAxisAlignment.center,
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
-                                                Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                                                Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface, decoration: TextDecoration.none)),
                                                 const SizedBox(height: 2),
-                                                Text(item?.folderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+                                                Text(item?.folderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.7), decoration: TextDecoration.none)),
                                               ],
                                             ),
                                           ),

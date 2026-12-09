@@ -1649,7 +1649,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       vw = 16;
       vh = 9;
     }
-    player = VlcFit(visW: vw, visH: vh, screen: screen, mode: mini ? AspectMode.fit : aspect, child: player);
+    player = VlcFit(visW: vw, visH: vh, screen: screen, mode: mini ? AspectMode.zoom : aspect, child: player);
     final w = screen.width <= 0 ? 1.0 : screen.width;
     final h = screen.height <= 0 ? 1.0 : screen.height;
     player = SizedBox(width: w, height: h, child: player);
