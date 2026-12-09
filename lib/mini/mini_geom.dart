@@ -46,6 +46,8 @@ class MiniGeom {
   static const closeZ = 0.92;
   static const popScale = 0.84;
   static const cardRadius = 14.0;
+  // Docked bar style
+  static const dockH = 64.0;
 
   // Lift on grab, bouncy drop on release
   static const liftAmount = 0.05;

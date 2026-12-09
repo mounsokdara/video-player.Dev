@@ -113,6 +113,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   int _dragSide = 0;
 
   Size? _lastScreen;
+  Offset _lastFocal = Offset.zero;
+
+  bool get _isDocked => appSettings.miniStyle == MiniPlayerStyle.docked;
 
   double _startW = MiniGeom.defW;
   Offset _startPos = Offset.zero;
@@ -418,6 +421,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       _gestureActive = true;
       _moved = false;
       _gStartFocal = e.position;
+      _lastFocal = e.position;
       _multi = false;
       _downOnControl = onCard && control;
       _dragArmed = !_downOnControl;
@@ -447,6 +451,12 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final focal = _focal;
     _lastMoveStamp = e.timeStamp;
     if (!_multi) _vel.addPosition(e.timeStamp, focal);
+    _lastFocal = focal;
+    if (_isDocked) {
+      // The docked bar does not move: only the swipe direction matters.
+      if ((focal - _gStartFocal).distance > _slop) _moved = true;
+      return;
+    }
     if (!_dragArmed) {
       if ((focal - _gStartFocal).distance <= _slop) return;
       _dragArmed = true;
@@ -521,7 +531,25 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       }
       return;
     }
+    if (_isDocked) {
+      _dockedRelease(release);
+      return;
+    }
     _settle(release, widthRelease);
+  }
+
+  /// Docked bar: swipe up opens the player, swipe down closes it.
+  void _dockedRelease(Offset v) {
+    if (_multi) return;
+    final d = _lastFocal - _gStartFocal;
+    if (d.dx.abs() > d.dy.abs() * 1.5 && v.dx.abs() > v.dy.abs()) return;
+    if (d.dy < 0 || v.dy < -MiniGeom.flingMinV) {
+      _expand();
+    } else if (d.dy > _slop * 2 || v.dy > MiniGeom.flingMinV) {
+      _beginClose(stop: true);
+    } else {
+      _expand();
+    }
   }
 
   void _onArrowPanStart(DragStartDetails _) {
@@ -944,15 +972,23 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
     // One card, one player. t is how far the card has grown (0 mini, 1 full).
     final t = _se.value.clamp(0.0, 1.0).toDouble();
-    final miniRect = Rect.fromLTWH(pos.dx, pos.dy, _w, h);
+    final docked = _isDocked;
+    final dockTop = _screen.height - widget.bottomInset - MiniGeom.dockH;
+    final miniRect = docked
+        ? Rect.fromLTRB(widget.leftInset, dockTop, _screen.width - widget.rightInset, dockTop + MiniGeom.dockH)
+        : Rect.fromLTWH(pos.dx, pos.dy, _w, h);
     final fullRect = Offset.zero & _screen;
     final rect = Rect.lerp(miniRect, fullRect, t)!;
-    final barH = MiniGeom.barH * (1 - t);
-    final radius = ui.lerpDouble(MiniGeom.cardRadius, 0, t)!;
+    final barH = docked ? 0.0 : MiniGeom.barH * (1 - t);
+    final radius = docked ? 0.0 : ui.lerpDouble(MiniGeom.cardRadius, 0, t)!;
+    final dockVidH = MiniGeom.dockH - 2;
+    final dockVidW = dockVidH * 16 / 9;
+    final pageW = docked ? ui.lerpDouble(dockVidW, rect.width, t)! : rect.width;
+    final pageH = docked ? ui.lerpDouble(dockVidH, rect.height, t)! : math.max(rect.height - barH, 1.0);
     final settled = t >= 0.999;
     final mq = MediaQuery.of(context);
     final pageMq = mq.copyWith(
-      size: Size(rect.width, math.max(rect.height - barH, 1.0)),
+      size: Size(pageW, pageH),
       padding: settled ? mq.padding : EdgeInsets.zero,
       viewPadding: settled ? mq.viewPadding : EdgeInsets.zero,
       viewInsets: EdgeInsets.zero,
@@ -1016,9 +1052,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                               Positioned(
                                 key: const ValueKey('dock-page'),
                                 left: 0,
-                                right: 0,
+                                width: pageW,
                                 top: 0,
-                                bottom: barH,
+                                height: pageH,
                                 child: MediaQuery(
                                   data: pageMq,
                                   child: ColoredBox(
@@ -1027,7 +1063,66 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                   ),
                                 ),
                               ),
-                              if (miniLayer > 0.001)
+                              if (docked && miniLayer > 0.001)
+                                Positioned(
+                                  key: const ValueKey('docked-row'),
+                                  left: dockVidW + 10,
+                                  right: 0,
+                                  top: 0,
+                                  height: MiniGeom.dockH,
+                                  child: IgnorePointer(
+                                    ignoring: !interactive,
+                                    child: Opacity(
+                                      opacity: miniLayer,
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                                                const SizedBox(height: 2),
+                                                Text(item?.folderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+                                              ],
+                                            ),
+                                          ),
+                                          Listener(
+                                            behavior: HitTestBehavior.translucent,
+                                            onPointerDown: (_) => _markControlDown(),
+                                            child: IconButton(
+                                              onPressed: () => unawaited(_togglePlay()),
+                                              icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                                            ),
+                                          ),
+                                          Listener(
+                                            behavior: HitTestBehavior.translucent,
+                                            onPointerDown: (_) => _markControlDown(),
+                                            child: IconButton(
+                                              onPressed: () => _beginClose(stop: true),
+                                              icon: const Icon(Icons.close),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (docked && miniLayer > 0.001)
+                                Positioned(
+                                  key: const ValueKey('docked-progress'),
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 0,
+                                  height: 2,
+                                  child: IgnorePointer(
+                                    child: Opacity(
+                                      opacity: miniLayer,
+                                      child: LinearProgressIndicator(value: progress, minHeight: 2, backgroundColor: Colors.white24, color: const Color(0xFFFF0000)),
+                                    ),
+                                  ),
+                                ),
+                              if (!docked && miniLayer > 0.001)
                                 Positioned(
                                   key: const ValueKey('mini-layer'),
                                   left: 0,
@@ -1069,7 +1164,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                     ),
                                   ),
                                 ),
-                              if (barLayer > 0.001)
+                              if (!docked && barLayer > 0.001)
                                 Positioned(
                                   key: const ValueKey('mini-bar'),
                                   left: 0,
@@ -1116,7 +1211,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
             ),
           ),
         ),
-        if (showArrow && t < 0.01)
+        if (showArrow && t < 0.01 && !docked)
           Positioned(
             left: arrowLeft,
             top: arrowTop,
