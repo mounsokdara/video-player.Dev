@@ -64,6 +64,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _openGen = 0;
   int _dockSerial = 0;
   PlayerDockRequest? _dock;
+  final GlobalKey _navKey = GlobalKey();
+  double _navH = 0;
   String? _lastOpenPath;
   DateTime _lastOpenAt = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -798,7 +800,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     // The dock sits above the whole screen (rail, bottom bar and all) so the
     // full player can cover everything. Mini keeps clear of the navigation.
-    final navBarH = NavigationBarTheme.of(context).height ?? 80.0;
+    final navBarH = _navH > 0 ? _navH - pad.bottom : (NavigationBarTheme.of(context).height ?? 80.0);
     final navBottom = !wide && tabs.length > 1 ? navBarH + pad.bottom : pad.bottom;
     Widget withDock(Widget page) {
       if (_dock == null) return page;
@@ -873,7 +875,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       floatingActionButton: _pasteFab(),
       bottomNavigationBar: tabs.length <= 1
           ? null
-          : NavigationBar(
+          : _slideAway(NavigationBar(
+              key: _navKey,
               selectedIndex: safeTab,
               onDestinationSelected: (i) => setState(() {
                 _tabDir = i >= safeTab ? 1 : -1;
@@ -883,9 +886,26 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 searching = false;
               }),
               destinations: [for (final id in tabs) dest(id)],
-            ),
+            )),
       backgroundColor: scheme.surface,
     ));
+  }
+
+  /// The navigation bar slides down while the player opens and back up when
+  /// it minimizes. Driven by the dock, not by touch.
+  Widget _slideAway(Widget bar) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final h = _navKey.currentContext?.size?.height ?? 0;
+      if (mounted && h > 0 && (h - _navH).abs() > 0.5) setState(() => _navH = h);
+    });
+    return ValueListenableBuilder<double>(
+      valueListenable: PlaybackSession.dockProgress,
+      child: bar,
+      builder: (context, v, child) {
+        final h = _navH > 0 ? _navH : 80.0;
+        return Transform.translate(offset: Offset(0, h * v), child: child);
+      },
+    );
   }
 
   Future<void> _sortSheet() async {

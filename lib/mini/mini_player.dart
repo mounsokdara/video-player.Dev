@@ -186,6 +186,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      PlaybackSession.dockProgress.value = 0;
+    });
     if (identical(PlaybackSession.dockExpand, _hookExpand)) {
       PlaybackSession.dockExpand = null;
     }
@@ -634,6 +637,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       remaining -= dt;
     }
     _link.open.value = _se.value.clamp(0.0, 1.0).toDouble();
+    PlaybackSession.dockProgress.value =
+        (_se.value.clamp(0.0, 1.0) * (1 - _ss.value.clamp(0.0, 1.0))).toDouble();
     if (_firstOpen && _se.value >= 0.12) _firstOpen = false;
 
     VoidCallback? done;

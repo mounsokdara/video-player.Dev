@@ -8,6 +8,7 @@ v1.0.5.1
 • The Version row shows whether this is the GitHub or F-Droid build
 
 ## Improvement:
+• The navigation bar slides down while the player opens and back up when it minimizes; the mini player uses its real height as a safe zone
 • A new video slides up from the bottom when no mini player is showing; the mini player keeps clear of the navigation bar
 • Faster open and close: the video is never rebuilt or duplicated when you expand or minimize
 • Videos from other apps are read in place, with no copy to cache

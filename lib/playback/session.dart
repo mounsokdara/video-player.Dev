@@ -41,6 +41,9 @@ class PlaybackSession {
   /// True while the player dock is open at full screen (or opening). Home
   /// leaves the system bars and the back button to the player then.
   static bool dockFull = false;
+  /// How open the dock is on screen (0 mini or none, 1 full). The navigation
+  /// bar slides away with it.
+  static final ValueNotifier<double> dockProgress = ValueNotifier<double>(0);
   /// Set by the player dock: expand the mini player to full screen.
   static VoidCallback? dockExpand;
   /// Set by the player dock: shut the dock and stop playback.
