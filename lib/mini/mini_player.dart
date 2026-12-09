@@ -8,6 +8,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:video_player_app/accessibility/live_caption/live_caption_overlay.dart';
 import 'package:video_player_app/core/developer_log.dart';
+import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/playback/engine.dart';
 
 import 'package:video_player_app/native/android_bridge.dart';
