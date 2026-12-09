@@ -251,16 +251,22 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   Size get _screen => _lastScreen ?? MediaQuery.sizeOf(context);
 
-  Rect get _bounds => MiniPhysics.bounds(_screen);
+  /// Physics safe zone from measured insets. Prevents the card from passing
+  /// through the nav / rail; the visual clip group handles paint order.
+  Rect get _safe => MiniPhysics.safeZone(
+        _screen,
+        topInset: widget.pad.top,
+        bottomInset: widget.bottomInset,
+        leftInset: widget.leftInset,
+        rightInset: widget.rightInset,
+      );
 
   Size get _video => MiniPhysics.videoSize();
 
   double get _h => MiniPhysics.boxFor(_w, _video).height;
 
   Offset get _rawPos =>
-      _pos ??
-      MiniPhysics.defaultPos(_screen, _w, _h,
-          bottomInset: widget.bottomInset, rightInset: widget.rightInset);
+      _pos ?? MiniPhysics.defaultPos(_screen, _w, _h, _safe);
 
   bool get _pinching => _multi && _gestureActive;
 
@@ -301,7 +307,13 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
     _cancelFlight();
 
-    final safe = MiniPhysics.bounds(newSize);
+    final safe = MiniPhysics.safeZone(
+      newSize,
+      topInset: widget.pad.top,
+      bottomInset: widget.bottomInset,
+      leftInset: widget.leftInset,
+      rightInset: widget.rightInset,
+    );
     final video = MiniPhysics.videoSize();
     // Scale position and size with the screen so rotation/resize stays relative.
     final scaleX = oldSize.width > 0 ? newSize.width / oldSize.width : 1.0;
@@ -311,8 +323,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
     if (_pos == null) {
       _w = newW;
-      _pos = MiniPhysics.defaultPos(newSize, newW, newH,
-          bottomInset: widget.bottomInset, rightInset: widget.rightInset);
+      _pos = MiniPhysics.defaultPos(newSize, newW, newH, safe);
       return;
     }
 
@@ -509,7 +520,17 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     }
     if (_multi) _wVel.addPosition(e.timeStamp, Offset(targetW, 0));
     final scale = _startW == 0 ? 1.0 : targetW / _startW;
-    final newPos = focal - _parentOrigin - _anchorInWidget * scale;
+    final raw = focal - _parentOrigin - _anchorInWidget * scale;
+    // Keep the card inside the measured safe zone while dragging so it never
+    // passes through the nav / rail (clip group alone was not enough).
+    final safe = _safe;
+    final h = MiniPhysics.boxFor(targetW, _video).height;
+    final maxX = math.max(safe.left, safe.right - targetW);
+    final maxY = math.max(safe.top, safe.bottom - h);
+    final newPos = Offset(
+      raw.dx.clamp(safe.left, maxX).toDouble(),
+      raw.dy.clamp(safe.top, maxY).toDouble(),
+    );
     setState(() {
       _w = targetW;
       _pos = newPos;
@@ -675,7 +696,17 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   void _onArrowPanUpdate(DragUpdateDetails d) {
     if (!_arrowDragging) return;
-    setState(() => _pos = _rawPos + d.delta);
+    final raw = _rawPos + d.delta;
+    final safe = _safe;
+    final h = _h;
+    final maxX = math.max(safe.left, safe.right - _w);
+    final maxY = math.max(safe.top, safe.bottom - h);
+    setState(() {
+      _pos = Offset(
+        raw.dx.clamp(safe.left, maxX).toDouble(),
+        raw.dy.clamp(safe.top, maxY).toDouble(),
+      );
+    });
   }
 
   void _onArrowPanEnd(DragEndDetails _) {
@@ -923,7 +954,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final settledW = MiniPhysics.clampW(_w, screen, video);
     final fromPos = _rawPos;
     final settledH = MiniPhysics.boxFor(settledW, video).height;
-    final safe = _bounds;
+    final safe = _safe;
     final dismissThresholdY = screen.height - (settledH * 0.4);
     final fling = !_multi && velocity.distance > MiniGeom.flingMinV;
     final probe = fling ? _project(fromPos, velocity) : fromPos;
@@ -1000,7 +1031,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final video = _video;
     final targetW = MiniPhysics.clampW(_w, _screen, video);
     final targetH = MiniPhysics.boxFor(targetW, video).height;
-    final safe = _bounds;
+    final safe = _safe;
     final targetX =
         side < 0 ? safe.left : math.max(safe.left, safe.right - targetW);
     final maxY = math.max(safe.top, safe.bottom - targetH);
@@ -1100,7 +1131,14 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       viewInsets: EdgeInsets.zero,
     );
 
-    return Stack(
+    // Same measured clip group as the floating path: keep the docked bar
+    // behind the nav without hard-coded pixels or z-index fights.
+    final clipBottom = widget.navClipBottom * (1 - PlaybackSession.dockProgress.value.clamp(0.0, 1.0));
+    final clipLeft = widget.navClipLeft * (1 - e);
+
+    return ClipRect(
+      clipper: _BehindNavClip(left: clipLeft, bottom: clipBottom),
+      child: Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
@@ -1260,6 +1298,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
           ),
         ),
       ],
+    ),
     );
   }
 

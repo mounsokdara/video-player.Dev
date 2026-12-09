@@ -107,9 +107,26 @@ class MiniPhysics {
     return w.clamp(lo, hi).toDouble();
   }
 
-  /// Physics bounds: full screen. Visual safe-zone is applied by the clip
-  /// group in the overlay so the card stays behind the measured nav/rail.
+  /// Full-screen bounds (only for free-drag cases). Prefer [safeZone] for physics.
   static Rect bounds(Size area) => Rect.fromLTWH(0, 0, area.width, area.height);
+
+  /// Physics safe zone: keeps the mini card inside the visible frame so it
+  /// cannot pass through the measured nav bar / rail. Insets come from layout,
+  /// not hard-coded pixels. The visual clip group still handles paint order.
+  static Rect safeZone(
+    Size area, {
+    required double topInset,
+    required double bottomInset,
+    double leftInset = 0,
+    double rightInset = 0,
+  }) {
+    const m = MiniGeom.safeInset;
+    final l = m + leftInset;
+    final t = topInset + MiniGeom.topGap;
+    final r = math.max(l, area.width - m - rightInset);
+    final b = math.max(t, area.height - m - bottomInset);
+    return Rect.fromLTRB(l, t, r, b);
+  }
 
   static Offset edgeTarget(Offset p, double w, double h, Rect safe) {
     final leftX = safe.left;
@@ -119,12 +136,11 @@ class MiniPhysics {
     return Offset(goLeft ? leftX : rightX, p.dy.clamp(safe.top, maxY).toDouble());
   }
 
-  /// Where a new card first appears: bottom right, just above the navigation bar.
-  static Offset defaultPos(Size screen, double w, double h, {required double bottomInset, double rightInset = 0}) {
-    const m = MiniGeom.safeInset;
+  /// Where a new card first appears: bottom right of the safe zone.
+  static Offset defaultPos(Size screen, double w, double h, Rect safe) {
     return Offset(
-      math.max(0.0, screen.width - m - rightInset - w),
-      math.max(0.0, screen.height - m - bottomInset - h),
+      math.max(safe.left, safe.right - w),
+      math.max(safe.top, safe.bottom - h),
     );
   }
 }
