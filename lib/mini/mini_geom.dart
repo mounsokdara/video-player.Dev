@@ -39,6 +39,14 @@ class MiniGeom {
   static const dismissK = 300.0;
   static const dismissZ = 1.0;
 
+  // Open and close (mini card <-> full screen), one spring for the whole card
+  static const openK = 260.0;
+  static const openZ = 0.86;
+  static const closeK = 300.0;
+  static const closeZ = 0.92;
+  static const popScale = 0.84;
+  static const cardRadius = 14.0;
+
   // Lift on grab, bouncy drop on release
   static const liftAmount = 0.05;
   static const liftK = 520.0;
@@ -97,11 +105,11 @@ class MiniPhysics {
     return w.clamp(lo, hi).toDouble();
   }
 
-  static Rect safeZone(Size area, {required double topInset, required double bottomInset}) {
+  static Rect safeZone(Size area, {required double topInset, required double bottomInset, double leftInset = 0, double rightInset = 0}) {
     const m = MiniGeom.safeInset;
-    final l = m;
+    final l = m + leftInset;
     final t = topInset + MiniGeom.topGap;
-    final r = math.max(l, area.width - m);
+    final r = math.max(l, area.width - m - rightInset);
     final b = math.max(t, area.height - m - bottomInset);
     return Rect.fromLTRB(l, t, r, b);
   }

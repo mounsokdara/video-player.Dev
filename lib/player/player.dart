@@ -26,6 +26,7 @@ import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/main.dart';
 import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/player/render_sheet.dart';
+import 'package:video_player_app/player/player_dock.dart';
 import 'package:video_player_app/player/player_fx.dart';
 import 'package:video_player_app/player/player_more.dart';
 import 'package:video_player_app/player/player_picture.dart';
@@ -45,6 +46,7 @@ class PlayerPage extends StatefulWidget {
     required this.onChanged,
     this.externalViewer = false,
     this.onExternalExit,
+    this.dock,
   });
   final List<VideoItem> playlist;
   final int index;
@@ -53,6 +55,9 @@ class PlayerPage extends StatefulWidget {
   final bool externalViewer;
   /// Called instead of a normal Navigator.pop when [externalViewer] is true.
   final Future<void> Function()? onExternalExit;
+  /// Set when this page lives inside the mini player dock (one video frame
+  /// shared by the mini card and the full player). Null for the viewer host.
+  final PlayerDockLink? dock;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -138,6 +143,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   Timer? _endRecheck;
   int _openFails = 0;
   bool _ytMax = false;
+  bool _full = true;
   bool _ytQueue = false;
   late final AnimationController _ytMaxAnim;
   final GlobalKey _ytVideoKey = GlobalKey();
@@ -165,6 +171,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       }
     });
     WidgetsBinding.instance.addObserver(this);
+    final dockLink = widget.dock;
+    if (dockLink != null) {
+      _full = dockLink.full;
+      dockLink.next = _next;
+      dockLink.prev = _prev;
+      dockLink.detach = _detachForClose;
+      dockLink.onFull = _onDockFull;
+    }
     index = widget.index.clamp(0, widget.playlist.length - 1);
     aspect = appSettings.aspect;
     speed = appSettings.rememberSpeed ? appSettings.speed : 1;
@@ -289,6 +303,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   }
 
   void _applyRotation() {
+    if (!_full) return;
     final m = switch (appSettings.rotation) {
       RotationLock.none => 'none',
       RotationLock.auto => 'sensor',
@@ -320,6 +335,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   }
 
   void _applySystemUi() {
+    if (!_full) return;
     SystemBars.alwaysHide = appSettings.alwaysHideNavBar;
     final sheetOpen = SystemBars.popupCount > 0;
     final hide = !sheetOpen && !_watch && (appSettings.alwaysHideNavBar || !showUi);
@@ -364,7 +380,64 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   void _syncPip() {
     final playing = vc?.value.isPlaying ?? false;
     AndroidBridge.setPlaying(playing);
-    AndroidBridge.setPipEnabled(appSettings.autoMiniplayer && playing);
+    AndroidBridge.setPipEnabled(_full && appSettings.autoMiniplayer && playing);
+  }
+
+  /// The dock grew this page to full screen or shrank it back to the mini card.
+  void _onDockFull(bool full) {
+    if (full == _full) return;
+    _full = full;
+    if (full) {
+      showUi = true;
+      if (mounted) setState(() {});
+      WakelockPlus.enable();
+      AndroidBridge.setKeepScreenOn(true);
+      _applySystemUi();
+      _applyRotation();
+      _syncPip();
+      _armHide();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _full) unawaited(_hookBrightness());
+      });
+    } else {
+      hideTimer?.cancel();
+      locked = false;
+      speeding = false;
+      _gesture = '';
+      _scrub = null;
+      _previewBytes = null;
+      _ytQueue = false;
+      _ytMax = false;
+      _ytMaxAnim.value = 0;
+      _resetZoom();
+      unawaited(_applySpeed());
+      unawaited(_unhookBrightness());
+      WakelockPlus.disable();
+      AndroidBridge.setKeepScreenOn(false);
+      AndroidBridge.setPipEnabled(false);
+      AndroidBridge.setOrientation('none');
+      SystemBars.alwaysHide = false;
+      SystemBars.setStrip(SystemBars.homeStrip);
+      final darkTheme = mounted && Theme.of(context).brightness == Brightness.dark;
+      SystemBars.apply(icons: darkTheme ? Brightness.light : Brightness.dark, contrast: true, hide: false);
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// The dock is closing for good: let go of the engine so nothing here
+  /// reopens or skips while playback stops.
+  void _detachForClose() {
+    if (_handedOff) return;
+    _handedOff = true;
+    _endedLatch = true;
+    _playerGen++;
+    _endRecheck?.cancel();
+    hideTimer?.cancel();
+    persistTimer?.cancel();
+    unawaited(_persistProgress());
+    vc?.removeListener(_tick);
+    vc = null;
+    if (mounted) setState(() {});
   }
 
   Future<void> _applySpeed() async {
@@ -632,7 +705,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     hideTimer?.cancel();
     if (locked || _chromeHeld || _scrub != null) return;
     hideTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && (vc?.value.isPlaying ?? false) && !locked && !_chromeHeld && _scrub == null) {
+      if (mounted && _full && (vc?.value.isPlaying ?? false) && !locked && !_chromeHeld && _scrub == null) {
         _setUi(false);
       }
     });
@@ -748,6 +821,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     _leftHide?.cancel();
     _rightHide?.cancel();
     _midHide?.cancel();
+    final dockLink = widget.dock;
+    if (dockLink != null) {
+      dockLink.next = null;
+      dockLink.prev = null;
+      dockLink.detach = null;
+      dockLink.onFull = null;
+    }
     _ytMaxAnim.dispose();
     _ytScroll.dispose();
     _posTick.dispose();
@@ -813,6 +893,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   }
 
   void _armMiniThenPop() {
+    final dockLink = widget.dock;
+    if (dockLink != null && !widget.externalViewer) {
+      dockLink.requestMinimize?.call();
+      return;
+    }
     if (_handedOff) return;
     _handedOff = true;
     // External open (VIEW/SEND): leave the other app, do not show library home.
@@ -863,8 +948,19 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     final c = vc;
     final size = MediaQuery.sizeOf(context);
     final pad = MediaQuery.viewPaddingOf(context);
+    final dockLink = widget.dock;
+    final Widget body;
+    if (dockLink != null && dockLink.closing) {
+      body = const ColoredBox(color: Colors.black);
+    } else if (dockLink != null && (!_full || dockLink.open.value < 0.999)) {
+      body = _dockStage(c, size);
+    } else if (appSettings.playlistStyle == PlaylistUiStyle.youtube && _ytMaxAnim.value < 0.99) {
+      body = _youtubePage(c, size, pad);
+    } else {
+      body = _fullScaffold(c, size, pad);
+    }
     return PopScope(
-      canPop: false,
+      canPop: dockLink != null && !_full,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_ytQueue) {
@@ -878,10 +974,24 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
         }
         _armMiniThenPop();
       },
-      child: appSettings.playlistStyle == PlaylistUiStyle.youtube && _ytMaxAnim.value < 0.99
-          ? _youtubePage(c, size, pad)
-          : _fullScaffold(c, size, pad),
+      child: body,
     );
+  }
+
+  /// Just the picture, no chrome: shown inside the mini card and while the
+  /// card grows to full screen or shrinks back.
+  Widget _dockStage(PlaybackEngine? c, Size size) {
+    Widget inner;
+    try {
+      if (c != null && c.video != null) {
+        inner = _video(c, Size(math.max(size.width, 1.0), math.max(size.height, 1.0)), mini: true);
+      } else {
+        inner = const Center(child: CircularProgressIndicator());
+      }
+    } catch (_) {
+      inner = const SizedBox.shrink();
+    }
+    return ColoredBox(color: Colors.black, child: inner);
   }
 
   Widget _fullScaffold(PlaybackEngine? c, Size size, EdgeInsets pad) {
@@ -1497,7 +1607,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       ),
     );
   }
-  Widget _video(PlaybackEngine c, Size screen) {
+  Widget _video(PlaybackEngine c, Size screen, {bool mini = false}) {
     if (_handedOff) return const ColoredBox(color: Colors.black);
     try {
       if (!c.hasPlayer || c.video == null) {
@@ -1516,11 +1626,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       vw = 16;
       vh = 9;
     }
-    player = VlcFit(visW: vw, visH: vh, screen: screen, mode: aspect, child: player);
+    player = VlcFit(visW: vw, visH: vh, screen: screen, mode: mini ? AspectMode.fit : aspect, child: player);
     final w = screen.width <= 0 ? 1.0 : screen.width;
     final h = screen.height <= 0 ? 1.0 : screen.height;
     player = SizedBox(width: w, height: h, child: player);
-    if (_zoomScale > 1.001 || _zoomScale < 0.999 || _zoomPan != Offset.zero) {
+    if (!mini && (_zoomScale > 1.001 || _zoomScale < 0.999 || _zoomPan != Offset.zero)) {
       player = Transform(
         alignment: Alignment.center,
         transform: Matrix4.identity()

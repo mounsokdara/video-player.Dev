@@ -1,6 +1,7 @@
 ## v1.0.5.1
 
 ## Added:
+- Mini player rewrite: the mini player and the full player are now one card with one video frame. Opening grows the card with a spring scale animation, closing shrinks it back
 - Videos opened from other apps play in a standalone viewer; Back returns you to the other app
 - Import AI model: copy your own model files or list.json into the app's private data
 - Mini player: free resize that springs back with a bounce, plus a bouncy fling and drop, all on one spring physics engine
@@ -8,6 +9,7 @@
 - The Version row shows whether this is the GitHub or F-Droid build
 
 ## Improvement:
+- Faster open and close: the video is never rebuilt or duplicated when you expand or minimize
 - Videos from other apps are read in place, with no copy to cache
 - Deleting from the player removes only the library entry; playback keeps going and a "Deleted" message appears
 - F-Droid build opens its package page and never asks for installer permission

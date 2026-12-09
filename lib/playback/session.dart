@@ -38,6 +38,13 @@ class PlaybackSession {
   static bool hideMiniPlayer = false;
   static bool transferring = false;
   static bool replacing = false;
+  /// True while the player dock is open at full screen (or opening). Home
+  /// leaves the system bars and the back button to the player then.
+  static bool dockFull = false;
+  /// Set by the player dock: expand the mini player to full screen.
+  static VoidCallback? dockExpand;
+  /// Set by the player dock: shut the dock and stop playback.
+  static VoidCallback? dockCloser;
   static double speed = 1;
   static AspectMode aspect = AspectMode.fit;
   static VoidCallback? onMutated;
@@ -264,7 +271,12 @@ class PlaybackSession {
     try {
       await controller?.pause();
     } catch (_) {}
-    await stop();
+    final closer = dockCloser;
+    if (closer != null) {
+      closer();
+    } else {
+      await stop();
+    }
     try {
       appNavigator.currentState?.popUntil((r) => r.isFirst);
     } catch (_) {}

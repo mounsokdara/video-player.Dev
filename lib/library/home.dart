@@ -15,8 +15,7 @@ import 'package:video_player_app/library/paste_dialog.dart';
 import 'package:video_player_app/main.dart';
 import 'package:video_player_app/mini/mini_player.dart';
 import 'package:video_player_app/core/models.dart';
-import 'package:video_player_app/player/player.dart';
-import 'package:video_player_app/player/player_route.dart';
+import 'package:video_player_app/player/player_dock.dart';
 import 'package:video_player_app/playback/session.dart';
 import 'package:video_player_app/settings/settings.dart';
 import 'package:video_player_app/settings/settings_ui.dart';
@@ -63,6 +62,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final folderTrail = <String>[];
   bool _miniPlaying = false;
   int _openGen = 0;
+  int _dockSerial = 0;
+  PlayerDockRequest? _dock;
   String? _lastOpenPath;
   DateTime _lastOpenAt = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -228,6 +229,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       }
       return;
     }
+    // This video is already in the dock (mini player): grow it, nothing else.
+    final docked = _dock != null &&
+        PlaybackSession.controller != null &&
+        PlaybackSession.controller!.hasPlayer &&
+        PlaybackSession.item?.path == item.path;
+    if (docked && PlaybackSession.dockExpand != null) {
+      PlaybackSession.dockExpand!();
+      return;
+    }
     final gen = ++_openGen;
     await CrashLog.breadcrumb('Play ${item.path}');
     if (!mounted) return;
@@ -239,6 +249,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     PlaybackSession.replacing = true;
     try {
       if (nav.canPop()) nav.popUntil((r) => r.isFirst);
+      if (_dock != null) setState(() => _dock = null);
       await WidgetsBinding.instance.endOfFrame;
     } finally {
       PlaybackSession.replacing = false;
@@ -255,16 +266,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       list = [item, ...list];
       i = 0;
     }
-    await nav.push(PlayerSlideRoute(
-      page: PlayerPage(
-        playlist: list,
-        index: i,
-        onChanged: () => setState(() {}),
-      ),
-    ));
-    if (gen != _openGen) return;
+    // One player lives in the dock card. It grows from the mini spot, so
+    // there is no route to push and no second video frame.
+    setState(() {
+      _dock = PlayerDockRequest(playlist: list, index: i, serial: ++_dockSerial);
+    });
     _bindSession();
-    if (mounted) setState(() {});
   }
 
   void _bindSession() {
@@ -353,8 +360,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
     await _open(item, playlist: [item, ...visible.where((v) => v.path != path)]);
   }
-
-  Future<void> _sessionSkip(int delta) => PlaybackSession.skip(delta);
 
   void _toggleSelect(VideoItem item) {
     setState(() {
@@ -641,6 +646,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             canPop: folderPath == null,
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) return;
+              // The full player handles Back itself (it minimizes).
+              if (PlaybackSession.dockFull) return;
               if (folderTrail.length <= 1) {
                 setState(() {
                   folderPath = null;
@@ -779,56 +786,51 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final onTop = ModalRoute.of(context)?.isCurrent ?? true;
     SystemBars.homeStrip = (!wide && tabs.length > 1) ? Theme.of(context).colorScheme.surfaceContainer : null;
-    if (onTop) {
+    if (onTop && !PlaybackSession.dockFull) {
       SystemBars.setStrip(SystemBars.homeStrip);
       SystemBars.alwaysHide = false;
       SystemBars.apply(icons: dark ? Brightness.light : Brightness.dark, contrast: true, hide: false);
     }
 
-    Widget shell(Widget child) {
-      return ClipRect(
-        child: Stack(
+    Widget shell(Widget child) => child;
+
+    // The dock sits above the whole screen (rail, bottom bar and all) so the
+    // full player can cover everything. Mini keeps clear of the navigation.
+    final navBottom = !wide && tabs.length > 1 ? 80.0 + pad.bottom : pad.bottom;
+    Widget withDock(Widget page) {
+      if (_dock == null) return page;
+      return Stack(
         clipBehavior: Clip.hardEdge,
         children: [
-          child,
-          if (PlaybackSession.active && appSettings.inAppMiniplayer && !PlaybackSession.hideMiniPlayer)
-            Offstage(
-              offstage: !onTop,
+          Positioned.fill(child: page),
+          Positioned.fill(
+            child: Offstage(
+              offstage: !onTop && !PlaybackSession.dockFull,
               child: IgnorePointer(
-                ignoring: !onTop,
+                ignoring: !onTop && !PlaybackSession.dockFull,
                 child: MiniPlayerOverlay(
+                  key: ValueKey('dock-${_dock!.serial}'),
                   pad: pad,
-                  bottomInset: !wide && tabs.length > 1 ? 0.0 : pad.bottom,
-                  onExpand: () {
-                    final item = PlaybackSession.item;
-                    final list = PlaybackSession.playlist;
-                    if (item == null) return;
-                    PlaybackSession.transferring = true;
-                    PlaybackSession.keepAlive = false;
-                    setState(() {});
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!mounted) return;
-                      unawaited(_open(item, playlist: list));
-                    });
-                  },
-                  onClose: () async {
-                    // Closing the mini player ends playback completely.
-                    PlaybackSession.hideMiniPlayer = true;
-                    await PlaybackSession.stop();
+                  bottomInset: navBottom,
+                  leftInset: wide ? 81.0 + pad.left : pad.left,
+                  rightInset: pad.right,
+                  request: _dock!,
+                  onChanged: () {
                     if (mounted) setState(() {});
                   },
-                  onPrev: () => _sessionSkip(-1),
-                  onNext: () => _sessionSkip(1),
+                  onGone: () {
+                    if (mounted) setState(() => _dock = null);
+                  },
                 ),
               ),
             ),
+          ),
         ],
-        ),
       );
     }
 
     if (wide) {
-      return Scaffold(
+      return withDock(Scaffold(
         body: SlideSnackBarHost(
           key: _snackHost,
           child: Padding(
@@ -854,10 +856,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ),
         ),
         floatingActionButton: _pasteFab(),
-      );
+      ));
     }
 
-    return Scaffold(
+    return withDock(Scaffold(
       body: SlideSnackBarHost(
         key: _snackHost,
         child: Padding(
@@ -880,7 +882,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               destinations: [for (final id in tabs) dest(id)],
             ),
       backgroundColor: scheme.surface,
-    );
+    ));
   }
 
   Future<void> _sortSheet() async {
