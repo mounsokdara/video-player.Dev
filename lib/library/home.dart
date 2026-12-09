@@ -803,7 +803,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final navBarH = _navH > 0 ? _navH - pad.bottom : (NavigationBarTheme.of(context).height ?? 80.0);
     final navBottom = !wide && tabs.length > 1 ? navBarH + pad.bottom : pad.bottom;
     final railW = _railW > 0 ? _railW : 0.0;
-    final leftForMini = wide ? railW + pad.left : pad.left;
+    final leftForMini = wide ? railW : pad.left;
     Widget withDock(Widget page) {
       if (_dock == null) return page;
       return Stack(
@@ -844,26 +844,26 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         body: SlideSnackBarHost(
           key: _snackHost,
           child: Padding(
-          padding: EdgeInsets.only(left: pad.left, right: pad.right),
-          child: Row(
-            children: [
-              NavigationRail(
-                key: _railKey,
-                selectedIndex: safeTab,
-                onDestinationSelected: (i) => setState(() {
-                  _tabDir = i >= safeTab ? 1 : -1;
-                  tab = i;
-                  selecting = false;
-                  selected.clear();
-                  searching = false;
-                }),
-                labelType: NavigationRailLabelType.all,
-                destinations: [for (final id in tabs) rail(id)],
-              ),
-              const VerticalDivider(width: 1),
-              Expanded(child: shell(body)),
-            ],
-          ),
+            padding: EdgeInsets.only(right: pad.right),
+            child: Row(
+              children: [
+                NavigationRail(
+                  key: _railKey,
+                  selectedIndex: safeTab,
+                  onDestinationSelected: (i) => setState(() {
+                    _tabDir = i >= safeTab ? 1 : -1;
+                    tab = i;
+                    selecting = false;
+                    selected.clear();
+                    searching = false;
+                  }),
+                  labelType: NavigationRailLabelType.all,
+                  destinations: [for (final id in tabs) rail(id)],
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: shell(body)),
+              ],
+            ),
           ),
         ),
         floatingActionButton: _pasteFab(),
