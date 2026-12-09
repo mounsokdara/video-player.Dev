@@ -107,8 +107,8 @@ class MiniPhysics {
     return w.clamp(lo, hi).toDouble();
   }
 
-  /// The card may go anywhere on the screen: no margin and no safe zone. The
-  /// navigation bar and rail are drawn over it instead.
+  /// Physics bounds: full screen. Visual safe-zone is applied by the clip
+  /// group in the overlay so the card stays behind the measured nav/rail.
   static Rect bounds(Size area) => Rect.fromLTWH(0, 0, area.width, area.height);
 
   static Offset edgeTarget(Offset p, double w, double h, Rect safe) {

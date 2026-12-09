@@ -303,7 +303,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
     final safe = MiniPhysics.bounds(newSize);
     final video = MiniPhysics.videoSize();
-    final newW = MiniPhysics.clampW(_w, newSize, video);
+    // Scale position and size with the screen so rotation/resize stays relative.
+    final scaleX = oldSize.width > 0 ? newSize.width / oldSize.width : 1.0;
+    final scaleY = oldSize.height > 0 ? newSize.height / oldSize.height : 1.0;
+    final newW = MiniPhysics.clampW(_w * scaleX, newSize, video);
     final newH = MiniPhysics.boxFor(newW, video).height;
 
     if (_pos == null) {
@@ -314,14 +317,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     }
 
     final current = _pos!;
+    final scaled = Offset(current.dx * scaleX, current.dy * scaleY);
 
     if (_parked) {
       final side = _parkSide != 0
           ? _parkSide
-          : (current.dx + newW / 2 < newSize.width / 2 ? -1 : 1);
+          : (scaled.dx + newW / 2 < newSize.width / 2 ? -1 : 1);
       final targetX = side < 0 ? -newW : newSize.width;
       final maxY = math.max(safe.top, safe.bottom - newH);
-      final targetY = current.dy.clamp(safe.top, maxY).toDouble();
+      final targetY = scaled.dy.clamp(safe.top, maxY).toDouble();
       _w = newW;
       _parked = true;
       _parkSide = side;
@@ -331,8 +335,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
     final maxX = math.max(safe.left, safe.right - newW);
     final maxY = math.max(safe.top, safe.bottom - newH);
-    final x = current.dx.clamp(safe.left, maxX).toDouble();
-    final y = current.dy.clamp(safe.top, maxY).toDouble();
+    final x = scaled.dx.clamp(safe.left, maxX).toDouble();
+    final y = scaled.dy.clamp(safe.top, maxY).toDouble();
 
     _w = newW;
     _pos = Offset(x, y);
@@ -1344,8 +1348,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final cardOpacity = _dismissed ? 0.0 : dragFade * appear * closeFade * dockFade;
     final interactive = !_wantFull && !_closingOut && t < 0.01;
 
-    // The navigation bar slides away with the dock and the card grows over the
-    // rail, so both clips shrink to nothing as the card opens.
+    // Clip group: measured nav/rail insets shrink as the card opens (scale t and
+    // dock progress), so the overlay never fights z-order and never paints
+    // through the bars. Amounts come from layout, not hard-coded pixels.
     final clipBottom = widget.navClipBottom * (1 - PlaybackSession.dockProgress.value.clamp(0.0, 1.0));
     final clipLeft = widget.navClipLeft * (1 - t);
 
@@ -1626,8 +1631,11 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   }
 }
 
-/// Cuts away the part of the card that lies under the navigation bar or rail,
-/// which also lets touches there reach the bar.
+/// Clip group for the mini-player overlay.
+///
+/// Measured left/bottom insets (from the real nav bar and rail, not hard-coded
+/// pixels) cut the painted area so the card stays visually behind those bars.
+/// Touches in the clipped region pass through to the bar. No z-index fighting.
 class _BehindNavClip extends CustomClipper<Rect> {
   const _BehindNavClip({required this.left, required this.bottom});
 

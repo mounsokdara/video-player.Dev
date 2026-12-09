@@ -65,7 +65,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _dockSerial = 0;
   PlayerDockRequest? _dock;
   final GlobalKey _navKey = GlobalKey();
+  final GlobalKey _railKey = GlobalKey();
   double _navH = 0;
+  double _railW = 0;
   String? _lastOpenPath;
   DateTime _lastOpenAt = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -799,10 +801,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     Widget shell(Widget child) => child;
 
     // The dock sits above the whole screen so the full player can cover
-    // everything. The mini card is clipped so it passes behind the rail and the
-    // bottom bar.
+    // everything. Mini card uses a clip group so it stays visually behind the
+    // rail and bottom bar without fighting paint order or hard-coded z.
     final navBarH = _navH > 0 ? _navH - pad.bottom : (NavigationBarTheme.of(context).height ?? 80.0);
     final navBottom = !wide && tabs.length > 1 ? navBarH + pad.bottom : pad.bottom;
+    // Measured rail width when present; avoids the old 81 px hard-code.
+    final railW = _railW > 0 ? _railW : 0.0;
+    final leftForMini = wide ? railW + pad.left : pad.left;
     Widget withDock(Widget page) {
       if (_dock == null) return page;
       return Stack(
@@ -818,10 +823,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   key: ValueKey('dock-${_dock!.serial}'),
                   pad: pad,
                   bottomInset: navBottom,
-                  leftInset: wide ? 81.0 + pad.left : pad.left,
+                  leftInset: leftForMini,
                   rightInset: pad.right,
                   navClipBottom: !wide && tabs.length > 1 ? navBottom : 0.0,
-                  navClipLeft: wide ? 81.0 + pad.left : 0.0,
+                  navClipLeft: wide ? leftForMini : 0.0,
                   request: _dock!,
                   onChanged: () {
                     if (mounted) setState(() {});
@@ -838,6 +843,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
 
     if (wide) {
+      _measureRail();
       return withDock(Scaffold(
         body: SlideSnackBarHost(
           key: _snackHost,
@@ -846,6 +852,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           child: Row(
             children: [
               NavigationRail(
+                key: _railKey,
                 selectedIndex: safeTab,
                 onDestinationSelected: (i) => setState(() {
                   _tabDir = i >= safeTab ? 1 : -1;
@@ -900,6 +907,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final h = _navKey.currentContext?.size?.height ?? 0;
       if (mounted && h > 0 && (h - _navH).abs() > 0.5) setState(() => _navH = h);
+      final w = _railKey.currentContext?.size?.width ?? 0;
+      if (mounted && w > 0 && (w - _railW).abs() > 0.5) setState(() => _railW = w);
     });
     return ValueListenableBuilder<double>(
       valueListenable: PlaybackSession.dockProgress,
@@ -909,6 +918,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         return Transform.translate(offset: Offset(0, h * v), child: child);
       },
     );
+  }
+
+  /// Keep rail width in sync on wide layouts (no hard-coded 81).
+  void _measureRail() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final w = _railKey.currentContext?.size?.width ?? 0;
+      if (mounted && w > 0 && (w - _railW).abs() > 0.5) setState(() => _railW = w);
+    });
   }
 
   Future<void> _sortSheet() async {
