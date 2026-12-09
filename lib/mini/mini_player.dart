@@ -115,6 +115,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   Size? _lastScreen;
   Offset _lastFocal = Offset.zero;
+  // Docked bar drag: 0 none, 1 following up (opening), 2 following down (closing).
+  int _dockMode = 0;
+  final MiniSpring _sd = MiniSpring(0, restDistance: 0.4, restVelocity: 8.0);
 
   bool get _isDocked => appSettings.miniStyle == MiniPlayerStyle.docked;
 
@@ -423,6 +426,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       _moved = false;
       _gStartFocal = e.position;
       _lastFocal = e.position;
+      _dockMode = 0;
+      _sd.snap(_sd.value);
       _multi = false;
       _downOnControl = onCard && control;
       _dragArmed = !_downOnControl;
@@ -454,8 +459,30 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (!_multi) _vel.addPosition(e.timeStamp, focal);
     _lastFocal = focal;
     if (_isDocked) {
-      // The docked bar does not move: only the swipe direction matters.
-      if ((focal - _gStartFocal).distance > _slop) _moved = true;
+      // The docked bar follows the finger: up grows it into the player,
+      // down slides it away.
+      final d = focal - _gStartFocal;
+      if (d.distance > _slop) _moved = true;
+      if (_multi) return;
+      if (_dockMode == 0 && d.dy.abs() > _slop && d.dy.abs() > d.dx.abs()) {
+        _dockMode = d.dy < 0 ? 1 : 2;
+        if (_dockMode == 1) {
+          // Wake the player page so it can show while it grows.
+          _link.full = true;
+          _link.onFull?.call(true);
+          PlaybackSession.dockFull = true;
+        }
+      }
+      if (_dockMode == 1) {
+        final t = (-d.dy / math.max(1.0, _screen.height * 0.7)).clamp(0.0, 1.0).toDouble();
+        _se.snap(t);
+        _link.open.value = t;
+        PlaybackSession.dockProgress.value = t;
+        setState(() {});
+      } else if (_dockMode == 2) {
+        _sd.snap(d.dy.clamp(0.0, MiniGeom.dockH * 1.6).toDouble());
+        setState(() {});
+      }
       return;
     }
     if (!_dragArmed) {
@@ -541,13 +568,31 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   /// Docked bar: swipe up opens the player, swipe down closes it.
   void _dockedRelease(Offset v) {
-    if (_multi) return;
-    final d = _lastFocal - _gStartFocal;
-    if (d.dx.abs() > d.dy.abs() * 1.5 && v.dx.abs() > v.dy.abs()) return;
-    if (d.dy < 0 || v.dy < -MiniGeom.flingMinV) {
-      _expand();
-    } else if (d.dy > _slop * 2 || v.dy > MiniGeom.flingMinV) {
-      _beginClose(stop: true);
+    if (_dockMode == 1) {
+      _dockMode = 0;
+      final open = v.dy < -MiniGeom.flingMinV || (_se.value > 0.3 && v.dy < MiniGeom.flingMinV);
+      if (open) {
+        _wantFull = false; // let _expand run from the dragged progress
+        _expand();
+      } else {
+        _link.full = false;
+        _link.onFull?.call(false);
+        _releaseFull();
+        _se
+          ..target = 0.0
+          ..configure(stiffness: MiniGeom.closeK, zeta: MiniGeom.closeZ);
+        _startTicker();
+      }
+    } else if (_dockMode == 2) {
+      _dockMode = 0;
+      if (_sd.value > MiniGeom.dockH * 0.5 || v.dy > MiniGeom.flingDismissV * 0.5) {
+        _beginClose(stop: true);
+      } else {
+        _sd
+          ..target = 0.0
+          ..configure(stiffness: MiniGeom.posK, zeta: 0.8);
+        _startTicker();
+      }
     } else {
       _expand();
     }
@@ -663,6 +708,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       _sl.step(dt);
       _se.step(dt);
       _ss.step(dt);
+      _sd.step(dt);
       remaining -= dt;
     }
     _link.open.value = _se.value.clamp(0.0, 1.0).toDouble();
@@ -685,7 +731,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         _cancelFlight();
       }
     }
-    if (!_flying && _sl.atRest && _se.atRest && _ss.atRest) {
+    if (!_flying && _sl.atRest && _se.atRest && _ss.atRest && _sd.atRest) {
+      _sd.snap(_sd.target);
       _ss.snap(_ss.target);
       _sl.snap(_sl.target);
       _se.snap(_se.target);
@@ -999,7 +1046,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final appear = _firstOpen ? (t / 0.12).clamp(0.0, 1.0).toDouble() : 1.0;
     final closeFade = _closingOut ? (t * 2).clamp(0.0, 1.0).toDouble() : 1.0;
     final dragFade = ui.lerpDouble(dismissProgress, 1.0, t)!;
-    final cardOpacity = _dismissed ? 0.0 : dragFade * appear * closeFade;
+    final dockFade = docked ? (1 - _sd.value / (MiniGeom.dockH * 2)).clamp(0.0, 1.0).toDouble() : 1.0;
+    final cardOpacity = _dismissed ? 0.0 : dragFade * appear * closeFade * dockFade;
     final interactive = !_wantFull && !_closingOut && t < 0.01;
 
     return Stack(
@@ -1022,7 +1070,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         Positioned(
           key: const ValueKey('mini-card'),
           left: rect.left,
-          top: rect.top + _ss.value * _screen.height,
+          top: rect.top + _ss.value * _screen.height + (docked ? _sd.value : 0.0),
           width: rect.width,
           height: rect.height,
           child: Transform.scale(
