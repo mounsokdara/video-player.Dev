@@ -1,7 +1,7 @@
 ## v1.0.5.1
 
 ## Added:
-- Mini player styles in Theme: Floating card or Docked bar (the bar follows your finger: drag up to open, drag down to close), with a preview for each
+- Mini player styles in Theme: Floating card or Docked bar (drag up: the bar widens, then rises into the player with the navigation bar sliding away, a dim backdrop, title, play and close sliding out; drag down to close), with a preview for each
 - Mini player rewrite: the mini player and the full player are now one card with one video frame. Opening grows the card with a spring scale animation, closing shrinks it back. The player controls (both Player styles) fade in and out smoothly and stay hidden in the mini player
 - Videos opened from other apps play in a standalone viewer; Back returns you to the other app
 - Import AI model: copy your own model files or list.json into the app's private data

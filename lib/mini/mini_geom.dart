@@ -131,3 +131,33 @@ class MiniPhysics {
     );
   }
 }
+
+/// Numbers for the docked bar. One open amount (0 bar, 1 full player) is split
+/// into a widening phase (x) and then a rise phase (y), all from the screen.
+class DockMetrics {
+  DockMetrics(Size screen, {required this.leftInset, required this.rightInset, required this.navBottom})
+      : width = screen.width,
+        height = screen.height;
+
+  final double width;
+  final double height;
+  final double leftInset;
+  final double rightInset;
+  final double navBottom;
+
+  double get areaW => math.max(1.0, width - leftInset - rightInset);
+  double get videoH0 => MiniGeom.dockH - 2;
+  double get videoW0 => videoH0 * 16 / 9;
+  double get miniW => math.min(areaW, 460.0);
+  double get shortH => math.min(120.0, videoH0 * 1.3);
+
+  /// Finger travel for the widening (the bar gains 3 px of width per px).
+  double get xSpan => math.max(1.0, (miniW - videoW0) / 3);
+
+  /// After widening, the top edge follows the finger 1:1.
+  double get riseSpan => math.max(1.0, height - navBottom - shortH);
+  double get total => xSpan + riseSpan;
+
+  double xT(double open) => (open * total / xSpan).clamp(0.0, 1.0).toDouble();
+  double yT(double open) => ((open * total - xSpan) / riseSpan).clamp(0.0, 1.0).toDouble();
+}
