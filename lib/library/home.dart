@@ -347,12 +347,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ? (content ? _contentFallbackName(path) : p.basename(path))
           : title;
     }
+    var fileBytes = content ? 0 : (File(path).existsSync() ? File(path).lengthSync() : 0);
+    if (item == null && fileBytes <= 0) fileBytes = await AndroidBridge.fileSize(path);
     item ??= VideoItem(
       id: path,
       path: path,
       title: title,
       folder: content ? 'Imported' : p.dirname(path),
-      size: content ? 0 : (File(path).existsSync() ? File(path).lengthSync() : 0),
+      size: fileBytes,
       modified: DateTime.now(),
     );
     if (library.videos.every((v) => v.path != path)) {
@@ -796,7 +798,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     // The dock sits above the whole screen (rail, bottom bar and all) so the
     // full player can cover everything. Mini keeps clear of the navigation.
-    final navBottom = !wide && tabs.length > 1 ? 80.0 + pad.bottom : pad.bottom;
+    final navBarH = NavigationBarTheme.of(context).height ?? 80.0;
+    final navBottom = !wide && tabs.length > 1 ? navBarH + pad.bottom : pad.bottom;
     Widget withDock(Widget page) {
       if (_dock == null) return page;
       return Stack(

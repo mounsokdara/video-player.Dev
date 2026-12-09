@@ -76,6 +76,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   bool _closingOut = false;
   bool _goneFired = false;
   bool _firstOpen = true;
+  // Slide up on open: 1 is fully below the screen, 0 is in place.
+  final MiniSpring _ss =
+      MiniSpring(1.0, restDistance: 0.0006, restVelocity: 0.01);
   VoidCallback? _hookExpand;
   VoidCallback? _hookClose;
   bool _flying = false;
@@ -150,19 +153,16 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       onChanged: () => widget.onChanged(),
       dock: _link,
     );
-    // Open: the card pops up from the mini spot and springs to full screen.
-    _sl
-      ..value = MiniGeom.popScale
-      ..target = 1.0
-      ..configure(stiffness: 300, zeta: 0.9);
-    _se
-      ..target = 1.0
-      ..configure(stiffness: MiniGeom.openK, zeta: MiniGeom.openZ);
-    if (appSettings.reduceMotion) {
-      _se.snap(1.0);
-      _sl.snap(1.0);
-      _link.open.value = 1.0;
-    }
+    // No mini player is showing, so a new video slides up from the bottom as
+    // the full player.
+    _se.snap(1.0);
+    _sl.snap(1.0);
+    _link.open.value = 1.0;
+    _firstOpen = false;
+    _ss
+      ..target = 0.0
+      ..configure(stiffness: MiniGeom.openK, zeta: 1.0);
+    if (appSettings.reduceMotion) _ss.snap(0.0);
     _startTicker();
   }
 
@@ -630,6 +630,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       }
       _sl.step(dt);
       _se.step(dt);
+      _ss.step(dt);
       remaining -= dt;
     }
     _link.open.value = _se.value.clamp(0.0, 1.0).toDouble();
@@ -650,7 +651,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         _cancelFlight();
       }
     }
-    if (!_flying && _sl.atRest && _se.atRest) {
+    if (!_flying && _sl.atRest && _se.atRest && _ss.atRest) {
+      _ss.snap(_ss.target);
       _sl.snap(_sl.target);
       _se.snap(_se.target);
       _link.open.value = _se.value;
@@ -978,7 +980,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         Positioned(
           key: const ValueKey('mini-card'),
           left: rect.left,
-          top: rect.top,
+          top: rect.top + _ss.value * _screen.height,
           width: rect.width,
           height: rect.height,
           child: Transform.scale(

@@ -82,12 +82,15 @@ class _ViewerShellState extends State<ViewerShell> {
           ? (content ? _contentFallbackName(path) : p.basename(path))
           : title;
     }
+
+    var fileBytes = content ? 0 : (File(path).existsSync() ? File(path).lengthSync() : 0);
+    if (fileBytes <= 0) fileBytes = await AndroidBridge.fileSize(path);
     final item = VideoItem(
       id: path,
       path: path,
       title: title,
       folder: content ? 'Imported' : p.dirname(path),
-      size: content ? 0 : (File(path).existsSync() ? File(path).lengthSync() : 0),
+      size: fileBytes,
       modified: DateTime.now(),
     );
     if (!mounted) return;

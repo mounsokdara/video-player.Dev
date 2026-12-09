@@ -9,6 +9,7 @@
 - The Version row shows whether this is the GitHub or F-Droid build
 
 ## Improvement:
+- A new video slides up from the bottom when no mini player is showing; the mini player keeps clear of the navigation bar
 - Faster open and close: the video is never rebuilt or duplicated when you expand or minimize
 - Videos from other apps are read in place, with no copy to cache
 - Deleting from the player removes only the library entry; playback keeps going and a "Deleted" message appears
@@ -16,6 +17,7 @@
 - APKs are named Video_Player_[Version]_[Architecture]_b-[Channel]
 
 ## Fixed:
+- Videos opened from another app showed 0 B for the size
 - Opening a video from another app a second time
 - Wrong info for videos opened from other apps (content URI)
 - Player crash when the playlist does not contain the opened video
