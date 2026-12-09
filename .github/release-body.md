@@ -16,3 +16,4 @@
 ## Fixed:
 - When open from another app the video player dosent exit but it's instead go to the home screen
 - Player crash when the playlist does not contain the opened video
+- App crashes when you resize to the smallest horizontal
