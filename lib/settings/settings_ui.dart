@@ -808,11 +808,12 @@ class _ThemeSettingsState extends State<ThemeSettings> {
           const Text('Mini player style', style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
           for (final e in const [
-            (MiniPlayerStyle.floating, 'Title card', '16:9 video + title strip with play and close. Drag, pinch, park'),
+            (MiniPlayerStyle.floating, 'Title card', 'Video + title and channel strip with play and close. Drag, pinch, park'),
             (MiniPlayerStyle.docked, 'Bottom dock', 'Full-width bar above the nav. Drag up to open, down to close'),
             (MiniPlayerStyle.pillDock, 'Pill dock', 'Floating rounded pill above the nav, video fills it. Slide up to open, down to close'),
             (MiniPlayerStyle.tapOverlay, 'Tap overlay', 'Video only. Tap to show expand, close and playback controls'),
-            (MiniPlayerStyle.controlCard, 'Control card', '16:9 video + rewind / play / forward strip'),
+            (MiniPlayerStyle.controlCard, 'Control card', 'Video + rewind / play / forward strip'),
+            (MiniPlayerStyle.classicCard, 'Classic card', 'The original: video + title with previous / play / next. Drag, pinch, park'),
             (MiniPlayerStyle.cornerCard, 'Corner card', 'Video only with play and close on the corners'),
           ])
             RadioListTile<MiniPlayerStyle>(

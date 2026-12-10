@@ -187,6 +187,70 @@ class MiniTransportBar extends StatelessWidget {
   }
 }
 
+/// Footer strip of the Classic card: the title, then previous, play / pause and
+/// next. A narrow card keeps only the three evenly spaced buttons.
+class MiniClassicBar extends StatelessWidget {
+  const MiniClassicBar({
+    super.key,
+    required this.title,
+    required this.playing,
+    required this.onPrev,
+    required this.onPlay,
+    required this.onNext,
+    this.onControlDown,
+  });
+
+  final VoidCallback? onControlDown;
+  final String title;
+  final bool playing;
+  final VoidCallback onPrev;
+  final VoidCallback onPlay;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final prev = _BarButton(icon: Icons.skip_previous_rounded, onTap: onPrev, onDown: onControlDown);
+    final play = _BarButton(
+      icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      onTap: onPlay,
+      onDown: onControlDown,
+    );
+    final next = _BarButton(icon: Icons.skip_next_rounded, onTap: onNext, onDown: onControlDown);
+    return ColoredBox(
+      color: scheme.surface,
+      child: SizedBox(
+        height: MiniGeom.barH,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            if (c.maxWidth < MiniGeom.compactW) {
+              return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [prev, play, next]);
+            }
+            return Padding(
+              padding: const EdgeInsets.only(left: 12, right: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                    ),
+                  ),
+                  prev,
+                  play,
+                  next,
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 /// Footer strip of the Title card: title and channel on the left, play / pause
 /// and close on the right.
 class MiniTitleBar extends StatelessWidget {

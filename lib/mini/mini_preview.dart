@@ -50,7 +50,7 @@ class MiniStylePreview extends StatelessWidget {
 
   Widget _frame({List<Widget> over = const []}) {
     return AspectRatio(
-      aspectRatio: 16 / 9,
+      aspectRatio: MiniGeom.sampleAr,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -74,7 +74,7 @@ class MiniStylePreview extends StatelessWidget {
 
   (Size, Widget) _mini(ColorScheme cs) {
     void noop() {}
-    const videoH = _cardW * 9 / 16;
+    const videoH = _cardW / MiniGeom.sampleAr;
     switch (style) {
       case MiniPlayerStyle.floating:
         return (
@@ -85,6 +85,19 @@ class MiniStylePreview extends StatelessWidget {
               children: [
                 _frame(),
                 MiniTitleBar(title: _title, channel: _channel, playing: true, onPlay: noop, onClose: noop),
+              ],
+            ),
+          ),
+        );
+      case MiniPlayerStyle.classicCard:
+        return (
+          const Size(_cardW, videoH + MiniGeom.barH),
+          _card(
+            cs,
+            Column(
+              children: [
+                _frame(),
+                MiniClassicBar(title: _title, playing: true, onPrev: noop, onPlay: noop, onNext: noop),
               ],
             ),
           ),
@@ -155,7 +168,7 @@ class MiniStylePreview extends StatelessWidget {
                 Row(
                   children: [
                     SizedBox(
-                      width: (MiniGeom.dockH - 2) * 16 / 9,
+                      width: (MiniGeom.dockH - 2) * MiniGeom.sampleAr,
                       height: MiniGeom.dockH - 2,
                       child: _cover(),
                     ),

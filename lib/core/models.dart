@@ -69,13 +69,16 @@ enum MiniPlayerStyle {
   tapOverlay,
   controlCard,
   cornerCard,
+  classicCard,
 }
 
 extension MiniPlayerStyleX on MiniPlayerStyle {
   bool get isDockFamily => this == MiniPlayerStyle.docked || this == MiniPlayerStyle.pillDock;
   bool get isFloatingFamily => !isDockFamily;
   bool get hasFooter =>
-      this == MiniPlayerStyle.floating || this == MiniPlayerStyle.controlCard;
+      this == MiniPlayerStyle.floating ||
+      this == MiniPlayerStyle.controlCard ||
+      this == MiniPlayerStyle.classicCard;
 }
 
 class VideoItem {

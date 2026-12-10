@@ -1723,6 +1723,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                               onForward: () => unawaited(_seekBy(const Duration(seconds: 10))),
                                               onControlDown: _markControlDown,
                                             )
+                                          : _style == MiniPlayerStyle.classicCard
+                                          ? MiniClassicBar(
+                                              title: item?.title ?? '',
+                                              playing: playing,
+                                              onPrev: () => unawaited(widget.onPrev()),
+                                              onPlay: () => unawaited(_togglePlay()),
+                                              onNext: () => unawaited(widget.onNext()),
+                                              onControlDown: _markControlDown,
+                                            )
                                           : MiniTitleBar(
                                               title: item?.title ?? '',
                                               channel: item?.folderName ?? '',
