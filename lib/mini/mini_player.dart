@@ -241,7 +241,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (_gestureActive || _arrowDragging || _flying) return;
     // The full player rebuilds itself; the card only follows the mini state.
     if (_wantFull && !_closingOut && _se.value > 0.999) return;
-    final hi = MiniPhysics.maxWFor(_screen, _video);
+    final hi = MiniPhysics.maxWFor(_screen);
     if (_w > hi + 2) {
       setState(() {
         _w = hi;
@@ -319,7 +319,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     // Scale position and size with the screen so rotation/resize stays relative.
     final scaleX = oldSize.width > 0 ? newSize.width / oldSize.width : 1.0;
     final scaleY = oldSize.height > 0 ? newSize.height / oldSize.height : 1.0;
-    final newW = MiniPhysics.clampW(_w * scaleX, newSize, video);
+    final newW = MiniPhysics.clampW(_w * scaleX, newSize);
     final newH = MiniPhysics.boxFor(newW, video, footer: _footer).height;
 
     if (_pos == null) {
@@ -663,6 +663,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         leftInset: widget.leftInset,
         rightInset: widget.rightInset,
         navBottom: widget.bottomInset,
+        pill: _isPill,
+        videoAr: MiniPhysics.aspect(_video),
       );
 
   /// Open amount to the player page and the navigation bar. In the docked
@@ -969,7 +971,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _liftTo(1.0, MiniGeom.dropK, MiniGeom.dropZ);
     final screen = _screen;
     final video = _video;
-    final settledW = MiniPhysics.clampW(_w, screen, video);
+    final settledW = MiniPhysics.clampW(_w, screen);
     final fromPos = _rawPos;
     final settledH = MiniPhysics.boxFor(settledW, video, footer: _footer).height;
     final safe = _safe;
@@ -1052,7 +1054,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final side = _parkSide != 0 ? _parkSide : _sideFor(_rawPos);
     if (side == 0) return;
     final video = _video;
-    final targetW = MiniPhysics.clampW(_w, _screen, video);
+    final targetW = MiniPhysics.clampW(_w, _screen);
     final targetH = MiniPhysics.boxFor(targetW, video, footer: _footer).height;
     final safe = _safe;
     final targetX =
@@ -1124,8 +1126,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final containerW = ui.lerpDouble(m.miniW, m.width, yT)!;
     final videoW = ui.lerpDouble(m.videoW0, containerW, xT)!;
     final videoHx = xT < 1 ? ui.lerpDouble(m.videoH0, m.shortH, xT)! : m.shortH;
-    final compactH = videoHx + 2.0 * (1 - xT);
-    final dockTop = m.height - m.navBottom - compactH + compactH * dismissT;
+    final inset = m.pad * (1 - xT);
+    final lift = m.gapBottom * (1 - xT);
+    final compactH = videoHx + 2.0 * inset + (_isPill ? 0.0 : 2.0 * (1 - xT));
+    final dockTop = m.height - m.navBottom - lift - compactH + (compactH + lift) * dismissT;
     final top = yT > 0 ? ui.lerpDouble(m.height - m.navBottom - m.shortH, 0, yT)! : dockTop;
     final left = ui.lerpDouble(m.leftInset + (m.areaW - m.miniW) / 2, 0, yT)!;
     final cardH = yT > 0 ? math.max(m.height - top, 1.0) : compactH;
@@ -1138,9 +1142,12 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final playSlide = ((88 - remaining) / 44).clamp(0.0, 1.0).toDouble();
     final closeSlide = ((44 - remaining) / 40).clamp(0.0, 1.0).toDouble();
     final rowFade = (1 - yT * 3).clamp(0.0, 1.0).toDouble();
-    final titleFullW = math.max(0.0, m.miniW - m.videoW0 - 80 - 18);
+    final titleFullW = math.max(0.0, m.miniW - m.videoW0 - 80 - 18 - m.pad * 2);
     final titleW = math.max(0.0, titleFullW - (videoW - m.videoW0));
-    final dockY = (pageH - m.videoH0) / 2;
+    final dockY = (pageH - m.videoH0) / 2 + inset;
+    final rightPad = _isPill ? 12.0 : 4.0;
+    final cardR = _isPill ? MiniGeom.pillH / 2 * (1 - xT) : 0.0;
+    final videoR = _isPill ? 14.0 * (1 - xT) : 0.0;
 
     final closeFade = (_closingOut && _sd.target < 0.5) ? (yT * 2).clamp(0.0, 1.0).toDouble() : 1.0;
     final cardOpacity = _dismissed ? 0.0 : (1 - dismissT * 0.85) * closeFade;
@@ -1201,7 +1208,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                 onPointerDown: interactive
                     ? (ev) {
                         // Only the video / bar strip drags the dock.
-                        if (ev.localPosition.dy <= pageH) _onFingerDown(ev, onCard: true);
+                        if (ev.localPosition.dy <= pageH + 2 * inset) _onFingerDown(ev, onCard: true);
                       }
                     : null,
                 child: Material(
@@ -1209,32 +1216,38 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                   type: MaterialType.transparency,
                   child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: scheme.surface,
+                    color: _isPill ? scheme.surfaceContainerHighest : scheme.surface,
+                    borderRadius: BorderRadius.circular(cardR),
                     boxShadow: [
                       BoxShadow(
-                        color: Color.fromRGBO(0, 0, 0, 0.18 * (1 - yT)),
-                        blurRadius: 8 * (1 - yT),
-                        offset: const Offset(0, -1),
+                        color: Color.fromRGBO(0, 0, 0, (_isPill ? 0.28 : 0.18) * (1 - yT)),
+                        blurRadius: (_isPill ? 14 : 8) * (1 - yT),
+                        offset: Offset(0, _isPill ? 2 : -1),
                       ),
                     ],
                   ),
+                  child: ClipRRect(
+                  borderRadius: BorderRadius.circular(cardR),
                   child: Stack(
                     children: [
                       Positioned(
                         key: const ValueKey('dock-page'),
-                        left: 0,
-                        top: 0,
+                        left: inset,
+                        top: inset,
                         width: pageW,
                         height: pageH,
                         child: MediaQuery(
                           data: pageMq,
-                          child: ColoredBox(color: const Color(0xFF05060A), child: _page),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(videoR),
+                            child: ColoredBox(color: const Color(0xFF05060A), child: _page),
+                          ),
                         ),
                       ),
                       if (rowFade > 0.001 && remaining > 2) ...[
                         Positioned(
                           key: const ValueKey('docked-title'),
-                          left: videoW + 10,
+                          left: inset + videoW + 10,
                           top: dockY,
                           width: titleW,
                           height: m.videoH0,
@@ -1262,7 +1275,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                         ),
                         Positioned(
                           key: const ValueKey('docked-play'),
-                          left: containerW - 4 - 80 + 40 * playSlide,
+                          left: containerW - rightPad - 80 + 40 * playSlide,
                           top: dockY + (m.videoH0 - 40) / 2,
                           child: _dockBtn(
                             opacity: (1 - playSlide) * rowFade,
@@ -1272,7 +1285,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                         ),
                         Positioned(
                           key: const ValueKey('docked-close'),
-                          left: containerW - 4 - 40 + 40 * closeSlide,
+                          left: containerW - rightPad - 40 + 40 * closeSlide,
                           top: dockY + (m.videoH0 - 40) / 2,
                           child: _dockBtn(
                             opacity: (1 - closeSlide) * rowFade,
@@ -1285,7 +1298,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                         Positioned(
                           key: const ValueKey('docked-progress'),
                           left: 0,
-                          top: pageH,
+                          top: cardH - 2,
                           width: containerW,
                           height: 2,
                           child: IgnorePointer(
@@ -1300,17 +1313,19 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                             ),
                           ),
                         ),
-                      Positioned(
-                        key: const ValueKey('docked-hairline'),
-                        left: 0,
-                        right: 0,
-                        top: 0,
-                        height: 0.7,
-                        child: IgnorePointer(
-                          child: ColoredBox(color: Color.fromRGBO(127, 127, 127, (1 - yT) * 0.5)),
+                      if (!_isPill)
+                        Positioned(
+                          key: const ValueKey('docked-hairline'),
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          height: 0.7,
+                          child: IgnorePointer(
+                            child: ColoredBox(color: Color.fromRGBO(127, 127, 127, (1 - yT) * 0.5)),
+                          ),
                         ),
-                      ),
                     ],
+                  ),
                   ),
                 ),
                 ),

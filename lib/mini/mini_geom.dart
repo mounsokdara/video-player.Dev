@@ -11,6 +11,12 @@ class MiniGeom {
   static const minW = 120.0;
   static const maxW = 440.0;
   static const fallbackAr = 16 / 9;
+  // The card follows the video's own ratio, but only inside these limits.
+  static const minAr = 9 / 16;
+  static const maxAr = 21 / 9;
+  // The thumbnail inside a docked bar / pill is limited more tightly.
+  static const barMinAr = 1.0;
+  static const barMaxAr = 2.0;
   static const barH = 46.0;
   static const safeInsetMobile = 14.0;
   static const safeInsetWide = 18.0;
@@ -84,15 +90,15 @@ class MiniPhysics {
 
   static double aspect(Size video) {
     if (video.width <= 0 || video.height <= 0) return MiniGeom.fallbackAr;
-    return 16 / 9;
+    return (video.width / video.height).clamp(MiniGeom.minAr, MiniGeom.maxAr).toDouble();
   }
 
   static Size boxFor(double w, Size video, {double footer = 0}) {
-    final videoH = w * 9 / 16;
+    final videoH = w / aspect(video);
     return Size(w, videoH + footer);
   }
 
-  static double maxWFor(Size area, [Size? video]) {
+  static double maxWFor(Size area) {
     final edge = MiniGeom.edgePad(area);
     if (area.width >= MiniGeom.wideBreakpoint) {
       return math.min(area.width * 0.45, MiniGeom.maxW);
@@ -100,16 +106,16 @@ class MiniPhysics {
     return math.max(MiniGeom.minW, area.width - edge * 2);
   }
 
-  static double defaultW(Size screen, [Size? video]) {
+  static double defaultW(Size screen) {
     final wide = screen.width >= MiniGeom.wideBreakpoint;
     final raw = wide
         ? math.min(screen.width * 0.30, 340.0)
         : (screen.width * 0.54).clamp(188.0, 248.0);
-    return clampW(raw.toDouble(), screen, video);
+    return clampW(raw.toDouble(), screen);
   }
 
-  static double clampW(double w, Size screen, [Size? video]) {
-    final hi = maxWFor(screen, video);
+  static double clampW(double w, Size screen) {
+    final hi = maxWFor(screen);
     final lo = math.min(MiniGeom.minW, hi);
     return w.clamp(lo, hi).toDouble();
   }
@@ -146,9 +152,18 @@ class MiniPhysics {
 }
 
 class DockMetrics {
-  DockMetrics(Size screen, {required this.leftInset, required this.rightInset, required this.navBottom})
-      : width = screen.width,
+  DockMetrics(
+    Size screen, {
+    required this.leftInset,
+    required this.rightInset,
+    required this.navBottom,
+    this.pill = false,
+    this.videoAr = MiniGeom.fallbackAr,
+  })  : width = screen.width,
         height = screen.height;
+
+  final bool pill;
+  final double videoAr;
 
   final double width;
   final double height;
@@ -157,9 +172,13 @@ class DockMetrics {
   final double navBottom;
 
   double get areaW => math.max(1.0, width - leftInset - rightInset);
-  double get videoH0 => MiniGeom.dockH - 2;
-  double get videoW0 => videoH0 * 16 / 9;
-  double get miniW => math.min(areaW, 460.0);
+  // Pill: the video sits inside the rounded pill with [pad] around it.
+  double get pad => pill ? 8.0 : 0.0;
+  double get gapBottom => pill ? MiniGeom.pillGap : 0.0;
+  double get videoH0 => pill ? MiniGeom.pillH - 2 * pad : MiniGeom.dockH - 2;
+  double get videoW0 =>
+      videoH0 * videoAr.clamp(MiniGeom.barMinAr, MiniGeom.barMaxAr).toDouble();
+  double get miniW => math.min(pill ? areaW - 2 * MiniGeom.pillSide : areaW, 460.0);
   double get shortH => math.min(120.0, videoH0 * 1.3);
 
   double get xSpan => math.max(1.0, (miniW - videoW0) / 3);

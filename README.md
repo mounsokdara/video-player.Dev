@@ -72,7 +72,8 @@ Local-only Material 3 Android player. Playback uses its own engine (Android Medi
 ## Mini player background
 
 - Mini player and full player are one card with one video frame: tap to grow it to full screen, minimize to shrink it back, both with a spring scale animation
-- In-app mini player scales to the screen, 16:9 landscape or 9:16 portrait
+- In-app mini player scales to the screen and follows the video's own ratio, limited to 9:16 – 21:9
+- Pill dock: a rounded pill floating above the navigation bar; the bar thumbnail is limited to 1:1 – 2:1
 - Mini card can be dragged anywhere; it passes behind the bottom navigation bar and the side rail
 - Narrow card shows only previous / play / next, evenly spaced
 - Pinch to resize, park to an edge, swipe down to close
