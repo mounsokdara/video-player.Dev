@@ -14,6 +14,7 @@
 - Player rewrite, the code is stacked in one group instead of duplicating the UI
 - Rewrote the hardcoded mini player safe zone and scale
 - Mini player card follows the shape of the video, from 9 by 19 up to 18 by 9
+- Bottom dock keeps a locked thumbnail size and the video is zoomed to fill it
 - Round mini player buttons shrink while pressed
 - Playback progress line on the mini player uses the theme color
 - Equalizer rewritten as one shared effect for the whole app, so it stays connected while paused and when you open or close the equalizer page

@@ -168,7 +168,7 @@ class MiniStylePreview extends StatelessWidget {
                 Row(
                   children: [
                     SizedBox(
-                      width: (MiniGeom.dockH - 2) * MiniGeom.sampleAr,
+                      width: (MiniGeom.dockH - 2) * MiniGeom.dockThumbAr,
                       height: MiniGeom.dockH - 2,
                       child: _cover(),
                     ),

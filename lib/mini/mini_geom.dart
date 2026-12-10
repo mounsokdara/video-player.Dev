@@ -15,6 +15,7 @@ class MiniGeom {
   static const minAr = 9 / 19;
   static const maxAr = 18 / 9;
   static const sampleAr = 1.8;
+  static const dockThumbAr = 16 / 9;
   static const barH = 46.0;
   static const safeInsetMobile = 14.0;
   static const safeInsetWide = 18.0;
@@ -172,7 +173,8 @@ class DockMetrics {
   // fills all of it (cropped to cover).
   double get gap => pill ? MiniGeom.pillGap : 0.0;
   double get videoH0 => pill ? MiniGeom.pillH : MiniGeom.dockH - 2;
-  double get videoW0 => pill ? miniW : videoH0 * MiniPhysics.aspect(MiniPhysics.videoSize());
+  // The dock thumbnail has a locked size, the video is zoomed to fill it.
+  double get videoW0 => pill ? miniW : videoH0 * MiniGeom.dockThumbAr;
   double get miniW => math.min(pill ? areaW - 2 * MiniGeom.pillSide : areaW, 460.0);
   double get shortH => pill ? videoH0 : math.min(120.0, videoH0 * 1.3);
 
