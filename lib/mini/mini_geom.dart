@@ -55,6 +55,8 @@ class MiniGeom {
   static const cardRadius = 14.0;
   static const dockH = 64.0;
   static const pillH = 64.0;
+  static const pillSide = 16.0;
+  static const pillGap = 10.0;
 
   static const liftAmount = 0.05;
   static const liftK = 520.0;
@@ -170,11 +172,13 @@ class DockMetrics {
   final double navBottom;
 
   double get areaW => math.max(1.0, width - leftInset - rightInset);
-  // Pill: an edge to edge bar, the video fills all of it (cropped to cover).
+  // Pill: floats with side margins and a gap above the nav bar; the video
+  // fills all of it (cropped to cover).
+  double get gap => pill ? MiniGeom.pillGap : 0.0;
   double get videoH0 => pill ? MiniGeom.pillH : MiniGeom.dockH - 2;
   double get videoW0 =>
-      pill ? areaW : videoH0 * videoAr.clamp(MiniGeom.barMinAr, MiniGeom.barMaxAr).toDouble();
-  double get miniW => pill ? areaW : math.min(areaW, 460.0);
+      pill ? miniW : videoH0 * videoAr.clamp(MiniGeom.barMinAr, MiniGeom.barMaxAr).toDouble();
+  double get miniW => math.min(pill ? areaW - 2 * MiniGeom.pillSide : areaW, 460.0);
   double get shortH => pill ? videoH0 : math.min(120.0, videoH0 * 1.3);
 
   double get xSpan => math.max(1.0, (miniW - videoW0) / 3);

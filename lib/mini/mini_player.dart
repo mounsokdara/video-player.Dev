@@ -472,6 +472,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final control = _controlTouched;
     _controlTouched = false;
     if (_dismissed) return;
+    // Pill dock: a touch during a transition is ignored, it never stops it.
+    if (_isPill && _fingers.isEmpty && (_closingOut || _ticker.isActive)) return;
     _fingers[e.pointer] = e.position;
     if (_fingers.length == 1) {
       _cancelFlight();
@@ -523,6 +525,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       // from the bar: slide it away. Same numbers as the docked mock-up.
       if ((focal - _gStartFocal).distance > _slop) _moved = true;
       if (_multi) return;
+      if (_isPill) return;
       final m = _dm();
       final dy = focal.dy - _dockLastY;
       _dockLastY = focal.dy;
@@ -628,6 +631,19 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   /// Docked bar: swipe up opens the player, swipe down closes it.
   void _dockedRelease(Offset rel) {
+    if (_isPill) {
+      // The pill never follows the finger: read the slide direction and let
+      // it expand or dismiss on its own.
+      final d = _lastFocal - _gStartFocal;
+      if (d.dy.abs() > d.dx.abs()) {
+        if (d.dy < 0) {
+          _dockSettle(true);
+        } else {
+          _beginClose(stop: true);
+        }
+      }
+      return;
+    }
     final v = rel.dy;
     final m = _dm();
     final mode = _dockMode;
@@ -1086,6 +1102,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     );
   }
 
+  Widget _pillCircle(Widget icon) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x40FFFFFF)),
+      child: Center(child: icon),
+    );
+  }
+
   Widget _dockBtn({required double opacity, required VoidCallback onTap, required Widget child}) {
     return IgnorePointer(
       ignoring: opacity <= 0.5,
@@ -1127,8 +1152,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final videoW = ui.lerpDouble(m.videoW0, containerW, xT)!;
     final videoHx = xT < 1 ? ui.lerpDouble(m.videoH0, m.shortH, xT)! : m.shortH;
     final compactH = videoHx + (_isPill ? 0.0 : 2.0 * (1 - xT));
-    final dockTop = m.height - m.navBottom - compactH + compactH * dismissT;
-    final top = yT > 0 ? ui.lerpDouble(m.height - m.navBottom - m.shortH, 0, yT)! : dockTop;
+    final dockTop = m.height - m.navBottom - m.gap - compactH + (compactH + m.gap) * dismissT;
+    final top = yT > 0 ? ui.lerpDouble(m.height - m.navBottom - m.gap - m.shortH, 0, yT)! : dockTop;
+    final cardR = _isPill ? MiniGeom.pillH / 2 * (1 - yT) : 0.0;
     final left = ui.lerpDouble(m.leftInset + (m.areaW - m.miniW) / 2, 0, yT)!;
     final cardH = yT > 0 ? math.max(m.height - top, 1.0) : compactH;
     final pageW = ui.lerpDouble(videoW, containerW, yT)!;
@@ -1211,15 +1237,18 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                   type: MaterialType.transparency,
                   child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: scheme.surface,
+                    color: _isPill ? Color.lerp(const Color(0xD9101014), scheme.surface, yT) : scheme.surface,
+                    borderRadius: BorderRadius.circular(cardR),
                     boxShadow: [
                       BoxShadow(
-                        color: Color.fromRGBO(0, 0, 0, 0.18 * (1 - yT)),
-                        blurRadius: 8 * (1 - yT),
-                        offset: const Offset(0, -1),
+                        color: Color.fromRGBO(0, 0, 0, (_isPill ? 0.35 : 0.18) * (1 - yT)),
+                        blurRadius: (_isPill ? 14 : 8) * (1 - yT),
+                        offset: Offset(0, _isPill ? 3 : -1),
                       ),
                     ],
                   ),
+                  child: ClipRRect(
+                  borderRadius: BorderRadius.circular(cardR),
                   child: Stack(
                     children: [
                       Positioned(
@@ -1230,7 +1259,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                         height: pageH,
                         child: MediaQuery(
                           data: pageMq,
-                          child: ColoredBox(color: const Color(0xFF05060A), child: _page),
+                          child: ColoredBox(color: _isPill ? Color.fromRGBO(5, 6, 10, 0.7 + 0.3 * yT) : const Color(0xFF05060A), child: _page),
                         ),
                       ),
                       if (rowFade > 0.001 && _isPill) ...[
@@ -1241,43 +1270,60 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                           width: containerW,
                           height: pageH,
                           child: IgnorePointer(
-                            child: ColoredBox(color: Color.fromRGBO(0, 0, 0, 0.55 * rowFade)),
+                            child: Opacity(
+                              opacity: rowFade,
+                              child: const DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.centerLeft,
+                                    end: Alignment.centerRight,
+                                    colors: [Color(0xCC000000), Color(0x59000000), Color(0xA6000000)],
+                                    stops: [0.0, 0.5, 1.0],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                         Positioned(
                           key: const ValueKey('pill-title'),
-                          left: 14,
+                          left: 20,
                           top: 0,
-                          width: math.max(0.0, containerW - 14 - 88),
+                          width: math.max(0.0, containerW - 20 - 100),
                           height: pageH,
                           child: IgnorePointer(
                             child: Opacity(
                               opacity: rowFade,
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none)),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none)),
+                                  const SizedBox(height: 2),
+                                  Text(item?.folderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xB3FFFFFF), decoration: TextDecoration.none)),
+                                ],
                               ),
                             ),
                           ),
                         ),
                         Positioned(
                           key: const ValueKey('pill-play'),
-                          left: containerW - 4 - 80,
+                          left: containerW - 12 - 40 - 6 - 40,
                           top: (pageH - 40) / 2,
                           child: _dockBtn(
                             opacity: rowFade,
                             onTap: () => unawaited(_togglePlay()),
-                            child: Icon(playing ? Icons.pause : Icons.play_arrow, size: 28, color: Colors.white),
+                            child: _pillCircle(Icon(playing ? Icons.pause : Icons.play_arrow, size: 22, color: Colors.white)),
                           ),
                         ),
                         Positioned(
                           key: const ValueKey('pill-close'),
-                          left: containerW - 4 - 40,
+                          left: containerW - 12 - 40,
                           top: (pageH - 40) / 2,
                           child: _dockBtn(
                             opacity: rowFade,
                             onTap: () => _beginClose(stop: true),
-                            child: const Icon(Icons.close, size: 24, color: Colors.white),
+                            child: _pillCircle(const Icon(Icons.close, size: 20, color: Colors.white)),
                           ),
                         ),
                       ] else if (rowFade > 0.001 && remaining > 2) ...[
@@ -1330,7 +1376,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                           ),
                         ),
                       ],
-                      if (xT < 1 && rowFade > 0.001)
+                      if ((xT < 1 || _isPill) && rowFade > 0.001)
                         Positioned(
                           key: const ValueKey('docked-progress'),
                           left: 0,
@@ -1339,7 +1385,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                           height: 2,
                           child: IgnorePointer(
                             child: Opacity(
-                              opacity: (1 - xT) * rowFade,
+                              opacity: (_isPill ? 1.0 : 1 - xT) * rowFade,
                               child: LinearProgressIndicator(
                                 value: progress,
                                 minHeight: 2,
@@ -1361,6 +1407,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                           ),
                         ),
                     ],
+                  ),
                   ),
                 ),
                 ),

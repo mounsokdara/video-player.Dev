@@ -809,7 +809,7 @@ class _ThemeSettingsState extends State<ThemeSettings> {
           for (final e in const [
             (MiniPlayerStyle.floating, 'Title card', '16:9 video + title strip. Drag, pinch, park'),
             (MiniPlayerStyle.docked, 'Bottom dock', 'Full-width bar above the nav. Drag up to open'),
-            (MiniPlayerStyle.pillDock, 'Pill dock', 'Full-width bar on the nav, video fills it. Slide to open or close'),
+            (MiniPlayerStyle.pillDock, 'Pill dock', 'Floating rounded pill above the nav, video fills it. Slide up to open, down to close'),
             (MiniPlayerStyle.tapOverlay, 'Tap overlay', 'Video only. Tap for on-video controls'),
             (MiniPlayerStyle.controlCard, 'Control card', '16:9 video + rewind / play / forward strip'),
             (MiniPlayerStyle.cornerCard, 'Corner card', 'Video only with play and close on the corners'),
