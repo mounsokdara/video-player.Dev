@@ -72,10 +72,12 @@ Local-only Material 3 Android player. Playback uses its own engine (Android Medi
 ## Mini player background
 
 - Mini player and full player are one card with one video frame: tap to grow it to full screen, minimize to shrink it back, both with a spring scale animation
-- In-app mini player scales to the screen and follows the video's own ratio, limited to 9:16 – 21:9
-- Pill dock: a floating rounded pill with side margins above the navigation bar; the video fills it (cropped) under a dark gradient with title / channel, round play / pause and close buttons, and a thin red progress line. It does not follow the finger: slide up to open, slide down to dismiss, tap to open; touches during a transition are ignored. The docked bar thumbnail is limited to 1:1 – 2:1
+- In-app mini player scales to the screen: the video frame is always 16:9, the card width is limited (120 up to the screen width minus the edge padding, or 45% of a wide screen)
+- Pill dock: a floating rounded pill with side margins above the navigation bar; the video fills it (cropped) under a dark gradient with title / channel and round play / pause and close buttons. It does not follow the finger: slide up to open, slide down to dismiss, tap to open; touches during a transition are ignored. The bottom dock thumbnail is 16:9
 - Mini card can be dragged anywhere; it passes behind the bottom navigation bar and the side rail
-- Narrow card shows only previous / play / next, evenly spaced
+- Six styles: Title card (title, channel, play, close), Bottom dock, Pill dock, Tap overlay (tap shows expand, close, rewind, play, forward), Control card (rewind / play / forward strip) and Corner card (play and close on the corners); a narrow card keeps only evenly spaced buttons
+- Playback progress line uses the theme (Material 3) colour
+- Settings preview draws the real card widgets
 - Pinch to resize, park to an edge, swipe down to close
 - Quick gestures disabled while minimized
 - Picture-in-picture

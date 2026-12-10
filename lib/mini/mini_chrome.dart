@@ -39,24 +39,94 @@ class MiniStickyArrow extends StatelessWidget {
   }
 }
 
+/// Round translucent icon button used on the cards and on the pill. It marks
+/// the touch as a control press on pointer down, so the card never treats it
+/// as a tap on the card itself.
+class MiniRoundButton extends StatelessWidget {
+  const MiniRoundButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.onDown,
+    this.size = 32,
+    this.iconSize = 18,
+    this.color = const Color(0x8A000000),
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final VoidCallback? onDown;
+  final double size;
+  final double iconSize;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => onDown?.call(),
+      child: Material(
+        color: color,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(icon, color: Colors.white, size: iconSize),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Thin playback line flush along the bottom edge of a video frame.
+class MiniProgressLine extends StatelessWidget {
+  const MiniProgressLine({super.key, required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 2,
+      child: LinearProgressIndicator(
+        value: value,
+        minHeight: 2,
+        backgroundColor: Colors.white24,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    );
+  }
+}
+
+/// The dark horizontal gradient the pill dock keeps its text readable with.
+const miniPillScrim = BoxDecoration(
+  gradient: LinearGradient(
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+    colors: [Color(0xCC000000), Color(0x59000000), Color(0xA6000000)],
+    stops: [0.0, 0.5, 1.0],
+  ),
+);
+
+/// Footer strip of the Control card: rewind 10 s, play / pause, forward 10 s.
 class MiniTransportBar extends StatelessWidget {
   const MiniTransportBar({
     super.key,
-    required this.title,
     required this.playing,
-    required this.onPrev,
+    required this.onBack,
     required this.onPlay,
-    required this.onNext,
+    required this.onForward,
     this.onControlDown,
   });
 
   final VoidCallback? onControlDown;
-
-  final String title;
   final bool playing;
-  final VoidCallback onPrev;
+  final VoidCallback onBack;
   final VoidCallback onPlay;
-  final VoidCallback onNext;
+  final VoidCallback onForward;
 
   @override
   Widget build(BuildContext context) {
@@ -65,43 +135,87 @@ class MiniTransportBar extends StatelessWidget {
       color: scheme.surface,
       child: SizedBox(
         height: MiniGeom.barH,
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final compact = c.maxWidth < MiniGeom.compactW;
-            final bw = compact ? (c.maxWidth / 3).clamp(24.0, 36.0).toDouble() : 36.0;
-            final prev = _BarButton(icon: Icons.skip_previous_rounded, width: bw, onTap: onPrev, onDown: onControlDown);
-            final play = _BarButton(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _BarButton(icon: Icons.replay_10_rounded, onTap: onBack, onDown: onControlDown),
+            _BarButton(
               icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              width: bw,
               onTap: onPlay,
               onDown: onControlDown,
-            );
-            final next = _BarButton(icon: Icons.skip_next_rounded, width: bw, onTap: onNext, onDown: onControlDown);
-            if (compact) {
-              return Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [prev, play, next],
-              );
+            ),
+            _BarButton(icon: Icons.forward_10_rounded, onTap: onForward, onDown: onControlDown),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Footer strip of the Title card: title and channel on the left, play / pause
+/// and close on the right.
+class MiniTitleBar extends StatelessWidget {
+  const MiniTitleBar({
+    super.key,
+    required this.title,
+    required this.channel,
+    required this.playing,
+    required this.onPlay,
+    required this.onClose,
+    this.onControlDown,
+  });
+
+  final VoidCallback? onControlDown;
+  final String title;
+  final String channel;
+  final bool playing;
+  final VoidCallback onPlay;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final play = _BarButton(
+      icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      onTap: onPlay,
+      onDown: onControlDown,
+    );
+    final close = _BarButton(icon: Icons.close_rounded, onTap: onClose, onDown: onControlDown);
+    return ColoredBox(
+      color: scheme.surface,
+      child: SizedBox(
+        height: MiniGeom.barH,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            if (c.maxWidth < MiniGeom.compactW) {
+              return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [play, close]);
             }
             return Padding(
               padding: const EdgeInsets.only(left: 12, right: 6),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface,
-                      ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                        ),
+                        Text(
+                          channel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.7)),
+                        ),
+                      ],
                     ),
                   ),
-                  prev,
                   play,
-                  next,
+                  close,
                 ],
               ),
             );
@@ -113,10 +227,9 @@ class MiniTransportBar extends StatelessWidget {
 }
 
 class _BarButton extends StatelessWidget {
-  const _BarButton({required this.icon, required this.width, required this.onTap, this.onDown});
+  const _BarButton({required this.icon, required this.onTap, this.onDown});
   final VoidCallback? onDown;
   final IconData icon;
-  final double width;
   final VoidCallback onTap;
 
   @override
@@ -127,7 +240,7 @@ class _BarButton extends StatelessWidget {
         onTap: onTap,
         radius: 22,
         child: SizedBox(
-          width: width,
+          width: 36,
           height: MiniGeom.barH,
           child: Icon(icon, size: 22, color: Theme.of(context).colorScheme.onSurface),
         ),

@@ -3,20 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:video_player_app/core/models.dart';
-import 'package:video_player_app/playback/session.dart';
 
 class MiniGeom {
   MiniGeom._();
   static const defW = 200.0;
   static const minW = 120.0;
   static const maxW = 440.0;
-  static const fallbackAr = 16 / 9;
-  // The card follows the video's own ratio, but only inside these limits.
-  static const minAr = 9 / 16;
-  static const maxAr = 21 / 9;
-  // The thumbnail inside a docked bar / pill is limited more tightly.
-  static const barMinAr = 1.0;
-  static const barMaxAr = 2.0;
   static const barH = 46.0;
   static const safeInsetMobile = 14.0;
   static const safeInsetWide = 18.0;
@@ -76,25 +68,8 @@ class MiniGeom {
 class MiniPhysics {
   MiniPhysics._();
 
-  static Size videoSize() {
-    try {
-      final s = PlaybackSession.controller?.value.size;
-      if (s != null && s.width > 1 && s.height > 1) return s;
-    } catch (_) {}
-    final item = PlaybackSession.item;
-    if (item != null && item.width > 1 && item.height > 1) {
-      return Size(item.width.toDouble(), item.height.toDouble());
-    }
-    return const Size(216, 122);
-  }
-
-  static double aspect(Size video) {
-    if (video.width <= 0 || video.height <= 0) return MiniGeom.fallbackAr;
-    return (video.width / video.height).clamp(MiniGeom.minAr, MiniGeom.maxAr).toDouble();
-  }
-
-  static Size boxFor(double w, Size video, {double footer = 0}) {
-    final videoH = w / aspect(video);
+  static Size boxFor(double w, {double footer = 0}) {
+    final videoH = w * 9 / 16;
     return Size(w, videoH + footer);
   }
 
@@ -158,12 +133,10 @@ class DockMetrics {
     required this.rightInset,
     required this.navBottom,
     this.pill = false,
-    this.videoAr = MiniGeom.fallbackAr,
   })  : width = screen.width,
         height = screen.height;
 
   final bool pill;
-  final double videoAr;
 
   final double width;
   final double height;
@@ -176,8 +149,7 @@ class DockMetrics {
   // fills all of it (cropped to cover).
   double get gap => pill ? MiniGeom.pillGap : 0.0;
   double get videoH0 => pill ? MiniGeom.pillH : MiniGeom.dockH - 2;
-  double get videoW0 =>
-      pill ? miniW : videoH0 * videoAr.clamp(MiniGeom.barMinAr, MiniGeom.barMaxAr).toDouble();
+  double get videoW0 => pill ? miniW : videoH0 * 16 / 9;
   double get miniW => math.min(pill ? areaW - 2 * MiniGeom.pillSide : areaW, 460.0);
   double get shortH => pill ? videoH0 : math.min(120.0, videoH0 * 1.3);
 
@@ -185,6 +157,7 @@ class DockMetrics {
   double get riseSpan => math.max(1.0, height - navBottom - shortH);
   double get total => xSpan + riseSpan;
 
-  double xT(double open) => (open * total / xSpan).clamp(0.0, 1.0).toDouble();
-  double yT(double open) => ((open * total - xSpan) / riseSpan).clamp(0.0, 1.0).toDouble();
+  double xT(double open) => pill ? 1.0 : (open * total / xSpan).clamp(0.0, 1.0).toDouble();
+  double yT(double open) =>
+      pill ? open.clamp(0.0, 1.0).toDouble() : ((open * total - xSpan) / riseSpan).clamp(0.0, 1.0).toDouble();
 }
