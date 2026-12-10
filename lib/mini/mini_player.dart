@@ -130,7 +130,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   double _dockAcc = 0;
   double _dockLastY = 0;
 
-  bool get _isDocked => appSettings.miniStyle == MiniPlayerStyle.docked;
+  bool get _isDocked => appSettings.miniStyle.isDockFamily;
+  bool get _isPill => appSettings.miniStyle == MiniPlayerStyle.pillDock;
+  MiniPlayerStyle get _style => appSettings.miniStyle;
+  double get _footer => MiniGeom.footerFor(_style, _se.value);
 
   double _startW = MiniGeom.defW;
   Offset _startPos = Offset.zero;
@@ -261,7 +264,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   Size get _video => MiniPhysics.videoSize();
 
-  double get _h => MiniPhysics.boxFor(_w, _video).height;
+  double get _h => MiniPhysics.boxFor(_w, _video, footer: _footer).height;
 
   Offset get _rawPos =>
       _pos ?? MiniPhysics.defaultPos(_screen, _w, _h, _safe);
@@ -317,7 +320,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final scaleX = oldSize.width > 0 ? newSize.width / oldSize.width : 1.0;
     final scaleY = oldSize.height > 0 ? newSize.height / oldSize.height : 1.0;
     final newW = MiniPhysics.clampW(_w * scaleX, newSize, video);
-    final newH = MiniPhysics.boxFor(newW, video).height;
+    final newH = MiniPhysics.boxFor(newW, video, footer: _footer).height;
 
     if (_pos == null) {
       _w = newW;
@@ -400,6 +403,39 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       }
     } catch (_) {}
     if (mounted) setState(() {});
+  }
+
+  Future<void> _seekBy(Duration d) async {
+    final c = PlaybackSession.controller;
+    if (c == null) return;
+    try {
+      final next = c.value.position + d;
+      final end = c.value.duration;
+      final clamped = next < Duration.zero
+          ? Duration.zero
+          : (end > Duration.zero && next > end ? end : next);
+      await c.seekTo(clamped);
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
+
+  Widget _miniIconBtn({required IconData icon, required VoidCallback onTap}) {
+    return Material(
+      color: Colors.black54,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () {
+          _markControlDown();
+          onTap();
+        },
+        child: SizedBox(
+          width: 32,
+          height: 32,
+          child: Icon(icon, color: Colors.white, size: 18),
+        ),
+      ),
+    );
   }
 
   void _markControlDown() => _controlTouched = true;
@@ -935,7 +971,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final video = _video;
     final settledW = MiniPhysics.clampW(_w, screen, video);
     final fromPos = _rawPos;
-    final settledH = MiniPhysics.boxFor(settledW, video).height;
+    final settledH = MiniPhysics.boxFor(settledW, video, footer: _footer).height;
     final safe = _safe;
     final dismissThresholdY = screen.height - (settledH * 0.4);
     final fling = !_multi && velocity.distance > MiniGeom.flingMinV;
@@ -991,7 +1027,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       return;
     }
 
-    final fromH = MiniPhysics.boxFor(_w, video).height;
+    final fromH = MiniPhysics.boxFor(_w, video, footer: _footer).height;
     final from = _multi
         ? fromPos + Offset((_w - settledW) / 2, (fromH - settledH) / 2)
         : fromPos;
@@ -1017,7 +1053,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (side == 0) return;
     final video = _video;
     final targetW = MiniPhysics.clampW(_w, _screen, video);
-    final targetH = MiniPhysics.boxFor(targetW, video).height;
+    final targetH = MiniPhysics.boxFor(targetW, video, footer: _footer).height;
     final safe = _safe;
     final targetX =
         side < 0 ? safe.left : math.max(safe.left, safe.right - targetW);
@@ -1259,7 +1295,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                 value: progress,
                                 minHeight: 2,
                                 backgroundColor: Colors.white24,
-                                color: const Color(0xFF9E8CFF),
+                                color: const Color(0xFFFF0000),
                               ),
                             ),
                           ),
@@ -1347,7 +1383,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final miniRect = Rect.fromLTWH(pos.dx, pos.dy, _w, h);
     final fullRect = Offset.zero & _screen;
     final rect = Rect.lerp(miniRect, fullRect, t)!;
-    final barH = MiniGeom.barH * (1 - t);
+    final barH = MiniGeom.footerFor(_style, t);
     final radius = ui.lerpDouble(MiniGeom.cardRadius, 0, t)!;
     final pageW = rect.width;
     final pageH = math.max(rect.height - barH, 1.0);
@@ -1462,37 +1498,72 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                           Align(
                                             alignment: Alignment.bottomCenter,
                                             child: SizedBox(
-                                              height: 3,
+                                              height: 2,
                                               child: LinearProgressIndicator(
                                                 value: progress,
-                                                minHeight: 3,
+                                                minHeight: 2,
                                                 backgroundColor: Colors.white24,
-                                                color: const Color(0xFF9E8CFF),
+                                                color: const Color(0xFFFF0000),
                                               ),
                                             ),
                                           ),
+                                          if (_style == MiniPlayerStyle.cornerCard)
+                                            Positioned(
+                                              left: 4,
+                                              top: 4,
+                                              child: IgnorePointer(
+                                                ignoring: !interactive,
+                                                child: _miniIconBtn(
+                                                  icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                                  onTap: () => unawaited(_togglePlay()),
+                                                ),
+                                              ),
+                                            ),
+                                          if (_style == MiniPlayerStyle.cornerCard ||
+                                              _style == MiniPlayerStyle.controlCard)
+                                            Positioned(
+                                              right: 4,
+                                              top: 4,
+                                              child: IgnorePointer(
+                                                ignoring: !interactive,
+                                                child: _miniIconBtn(
+                                                  icon: Icons.close_rounded,
+                                                  onTap: () => _beginClose(stop: true),
+                                                ),
+                                              ),
+                                            ),
                                         ],
                                       ),
                                     ),
                                   ),
                                 ),
-                              if (barLayer > 0.001)
+                              if (barLayer > 0.001 && _style.hasFooter)
                                 Positioned(
                                   key: const ValueKey('mini-bar'),
                                   left: 0,
                                   right: 0,
-                                  bottom: -MiniGeom.barH * t,
+                                  bottom: -barH * t,
                                   height: MiniGeom.barH,
                                   child: IgnorePointer(
                                     ignoring: !interactive,
                                     child: Opacity(
                                       opacity: barLayer,
                                       child: MiniTransportBar(
-                                        title: item?.title ?? '',
+                                        title: _style == MiniPlayerStyle.controlCard
+                                            ? ''
+                                            : (item?.title ?? ''),
                                         playing: playing,
-                                        onPrev: () => unawaited(_link.prev?.call() ?? Future<void>.value()),
+                                        onPrev: () => unawaited(
+                                          _style == MiniPlayerStyle.controlCard
+                                              ? _seekBy(const Duration(seconds: -10))
+                                              : (_link.prev?.call() ?? Future<void>.value()),
+                                        ),
                                         onPlay: () => unawaited(_togglePlay()),
-                                        onNext: () => unawaited(_link.next?.call() ?? Future<void>.value()),
+                                        onNext: () => unawaited(
+                                          _style == MiniPlayerStyle.controlCard
+                                              ? _seekBy(const Duration(seconds: 10))
+                                              : (_link.next?.call() ?? Future<void>.value()),
+                                        ),
                                         onControlDown: _markControlDown,
                                       ),
                                     ),

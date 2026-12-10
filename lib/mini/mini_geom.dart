@@ -2,23 +2,26 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/playback/session.dart';
 
 class MiniGeom {
   MiniGeom._();
-  static const defW = 168.0;
-  static const minW = 96.0;
-  static const maxW = 420.0;
+  static const defW = 200.0;
+  static const minW = 120.0;
+  static const maxW = 440.0;
   static const fallbackAr = 16 / 9;
-  static const barH = 40.0;
-  static const safeInset = 16.0;
+  static const barH = 46.0;
+  static const safeInsetMobile = 14.0;
+  static const safeInsetWide = 18.0;
   static const topGap = 8.0;
+  static const bottomGap = 14.0;
   static const compactW = 200.0;
   static const arrowMaxW = 28.0;
   static const arrowH = 96.0;
   static const parkT = 0.6;
+  static const wideBreakpoint = 1024.0;
 
-  // Release / fling
   static const flingMinV = 350.0;
   static const flingDismissV = 1100.0;
   static const flingMaxV = 1800.0;
@@ -26,7 +29,6 @@ class MiniGeom {
   static const flingDrag = 0.02;
   static const widthMaxV = 900.0;
 
-  // Springs: stiffness (k) and damping ratio (z); z < 1 bounces.
   static const physicsStep = 1 / 240;
   static const posK = 150.0;
   static const posZ = 0.62;
@@ -39,22 +41,30 @@ class MiniGeom {
   static const dismissK = 300.0;
   static const dismissZ = 1.0;
 
-  // Open and close (mini card <-> full screen), one spring for the whole card
   static const openK = 260.0;
   static const openZ = 0.86;
   static const closeK = 300.0;
   static const closeZ = 0.92;
   static const popScale = 0.84;
   static const cardRadius = 14.0;
-  // Docked bar style
   static const dockH = 64.0;
+  static const pillH = 72.0;
+  static const pillSide = 16.0;
+  static const pillGap = 10.0;
 
-  // Lift on grab, bouncy drop on release
   static const liftAmount = 0.05;
   static const liftK = 520.0;
   static const liftZ = 0.8;
   static const dropK = 260.0;
   static const dropZ = 0.4;
+
+  static double edgePad(Size screen) =>
+      screen.width >= wideBreakpoint ? safeInsetWide : safeInsetMobile;
+
+  static double footerFor(MiniPlayerStyle style, double openT) {
+    if (!style.hasFooter) return 0;
+    return barH * (1 - openT.clamp(0.0, 1.0));
+  }
 }
 
 class MiniPhysics {
@@ -74,31 +84,28 @@ class MiniPhysics {
 
   static double aspect(Size video) {
     if (video.width <= 0 || video.height <= 0) return MiniGeom.fallbackAr;
-    if (video.height >= video.width) return 9 / 16;
     return 16 / 9;
   }
 
-  static Size boxFor(double w, Size video) {
-    final ar = aspect(video);
-    return Size(w, w / ar + MiniGeom.barH);
+  static Size boxFor(double w, Size video, {double footer = 0}) {
+    final videoH = w * 9 / 16;
+    return Size(w, videoH + footer);
   }
 
   static double maxWFor(Size area, [Size? video]) {
-    final v = video ?? videoSize();
-    final short = math.min(area.width, area.height);
-    final ar = aspect(v);
-    final minBoxH = MiniGeom.barH + 80;
-    final capH = math.max(minBoxH, area.height - MiniGeom.safeInset * 2 - MiniGeom.topGap);
-    final maxBoxH = math.max(minBoxH, math.min(area.height * 0.6, capH));
-    final fromH = (maxBoxH - MiniGeom.barH) * ar;
-    final fromW = math.min(area.width - MiniGeom.safeInset * 2, short * 0.72);
-    final hi = math.min(MiniGeom.maxW, math.min(fromH, fromW));
-    return math.max(72.0, hi);
+    final edge = MiniGeom.edgePad(area);
+    if (area.width >= MiniGeom.wideBreakpoint) {
+      return math.min(area.width * 0.45, MiniGeom.maxW);
+    }
+    return math.max(MiniGeom.minW, area.width - edge * 2);
   }
 
   static double defaultW(Size screen, [Size? video]) {
-    final short = math.min(screen.width, screen.height);
-    return clampW(short * 0.36, screen, video);
+    final wide = screen.width >= MiniGeom.wideBreakpoint;
+    final raw = wide
+        ? math.min(screen.width * 0.30, 340.0)
+        : (screen.width * 0.54).clamp(188.0, 248.0);
+    return clampW(raw.toDouble(), screen, video);
   }
 
   static double clampW(double w, Size screen, [Size? video]) {
@@ -114,11 +121,11 @@ class MiniPhysics {
     double leftInset = 0,
     double rightInset = 0,
   }) {
-    const m = MiniGeom.safeInset;
+    final m = MiniGeom.edgePad(area);
     final l = m + leftInset;
     final t = topInset + MiniGeom.topGap;
     final r = math.max(l, area.width - m - rightInset);
-    final b = math.max(t, area.height - m - bottomInset);
+    final b = math.max(t, area.height - MiniGeom.bottomGap - bottomInset);
     return Rect.fromLTRB(l, t, r, b);
   }
 
@@ -138,8 +145,6 @@ class MiniPhysics {
   }
 }
 
-/// Numbers for the docked bar. One open amount (0 bar, 1 full player) is split
-/// into a widening phase (x) and then a rise phase (y), all from the screen.
 class DockMetrics {
   DockMetrics(Size screen, {required this.leftInset, required this.rightInset, required this.navBottom})
       : width = screen.width,
@@ -157,10 +162,7 @@ class DockMetrics {
   double get miniW => math.min(areaW, 460.0);
   double get shortH => math.min(120.0, videoH0 * 1.3);
 
-  /// Finger travel for the widening (the bar gains 3 px of width per px).
   double get xSpan => math.max(1.0, (miniW - videoW0) / 3);
-
-  /// After widening, the top edge follows the finger 1:1.
   double get riseSpan => math.max(1.0, height - navBottom - shortH);
   double get total => xSpan + riseSpan;
 

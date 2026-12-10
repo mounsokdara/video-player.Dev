@@ -806,35 +806,31 @@ class _ThemeSettingsState extends State<ThemeSettings> {
           const SizedBox(height: 24),
           const Text('Mini player style', style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          RadioListTile<MiniPlayerStyle>(
-            contentPadding: EdgeInsets.zero,
-            value: MiniPlayerStyle.floating,
-            groupValue: s.miniStyle,
-            secondary: const _MiniStylePreview(style: MiniPlayerStyle.floating),
-            title: const Text('Floating card'),
-            subtitle: const Text('Drag anywhere, pinch to resize, park to an edge'),
-            onChanged: (v) {
-              if (v != null) set(() => s.miniStyle = v);
-            },
-          ),
-          RadioListTile<MiniPlayerStyle>(
-            contentPadding: EdgeInsets.zero,
-            value: MiniPlayerStyle.docked,
-            groupValue: s.miniStyle,
-            secondary: const _MiniStylePreview(style: MiniPlayerStyle.docked),
-            title: const Text('Docked bar'),
-            subtitle: const Text('A bar above the navigation bar. Swipe up to open, swipe down to close'),
-            onChanged: (v) {
-              if (v != null) set(() => s.miniStyle = v);
-            },
-          ),
+          for (final e in const [
+            (MiniPlayerStyle.floating, 'Title card', '16:9 video + title strip. Drag, pinch, park'),
+            (MiniPlayerStyle.docked, 'Bottom dock', 'Full-width bar above the nav. Drag up to open'),
+            (MiniPlayerStyle.pillDock, 'Pill dock', 'Rounded pill above the nav. Slide to open or close'),
+            (MiniPlayerStyle.tapOverlay, 'Tap overlay', 'Video only. Tap for on-video controls'),
+            (MiniPlayerStyle.controlCard, 'Control card', '16:9 video + rewind / play / forward strip'),
+            (MiniPlayerStyle.cornerCard, 'Corner card', 'Video only with play and close on the corners'),
+          ])
+            RadioListTile<MiniPlayerStyle>(
+              contentPadding: EdgeInsets.zero,
+              value: e.$1,
+              groupValue: s.miniStyle,
+              secondary: _MiniStylePreview(style: e.$1),
+              title: Text(e.$2),
+              subtitle: Text(e.$3),
+              onChanged: (v) {
+                if (v != null) set(() => s.miniStyle = v);
+              },
+            ),
         ],
       ),
     ));
   }
 }
 
-/// A tiny drawing of a mini player style, so the choice can be seen.
 class _MiniStylePreview extends StatelessWidget {
   const _MiniStylePreview({required this.style});
   final MiniPlayerStyle style;
@@ -842,9 +838,9 @@ class _MiniStylePreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final docked = style == MiniPlayerStyle.docked;
     Widget block(double w, double h, Color c, [double r = 3]) =>
         Container(width: w, height: h, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(r)));
+    final isDock = style.isDockFamily;
     return Container(
       width: 64,
       height: 88,
@@ -866,32 +862,36 @@ class _MiniStylePreview extends StatelessWidget {
               block(54, 18, cs.outline.withValues(alpha: 0.25)),
             ],
           ),
-          if (docked) ...[
+          if (isDock)
             Positioned(
-              left: 0,
-              right: 0,
-              bottom: 8,
+              left: style == MiniPlayerStyle.pillDock ? 4 : 0,
+              right: style == MiniPlayerStyle.pillDock ? 4 : 0,
+              bottom: style == MiniPlayerStyle.pillDock ? 10 : 8,
               child: Container(
-                height: 14,
-                color: cs.surface,
+                height: style == MiniPlayerStyle.pillDock ? 16 : 14,
+                decoration: BoxDecoration(
+                  color: style == MiniPlayerStyle.pillDock ? cs.inverseSurface : cs.surface,
+                  borderRadius: BorderRadius.circular(style == MiniPlayerStyle.pillDock ? 10 : 0),
+                ),
                 child: Row(children: [
-                  block(20, 14, cs.primary, 0),
+                  block(18, 14, cs.primary, style == MiniPlayerStyle.pillDock ? 8 : 0),
                   const SizedBox(width: 3),
-                  block(14, 3, cs.onSurface.withValues(alpha: 0.6)),
+                  block(12, 3, cs.onSurface.withValues(alpha: 0.6)),
                 ]),
               ),
-            ),
-            Positioned(left: 0, right: 0, bottom: 0, child: block(54, 7, cs.outline.withValues(alpha: 0.4))),
-          ] else
+            )
+          else
             Positioned(
-              right: 0,
+              right: 2,
               bottom: 6,
               child: Container(
-                width: 30,
-                height: 22,
+                width: 28,
+                height: style.hasFooter ? 24 : 18,
                 decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(5)),
               ),
             ),
+          if (isDock)
+            Positioned(left: 0, right: 0, bottom: 0, child: block(54, 7, cs.outline.withValues(alpha: 0.4))),
         ],
       ),
     );

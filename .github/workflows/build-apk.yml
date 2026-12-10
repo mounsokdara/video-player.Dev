@@ -62,6 +62,34 @@ jobs:
           cache: true
       - run: node scripts/gen-assets.mjs
       - run: flutter pub get
+      - name: Install NDK from Flutter
+        run: |
+          set -e
+          ndkVer=$(grep -rhE 'ndkVersion[[:space:]]*[:=][[:space:]]*"?[0-9]+\.[0-9]+\.[0-9]+' "$FLUTTER_ROOT/packages/flutter_tools/gradle" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+          if [ -z "$ndkVer" ]; then
+            ndkVer=$(grep -rhE 'ndkVersion' "$FLUTTER_ROOT/packages/flutter_tools" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+          fi
+          test -n "$ndkVer" || { echo "::error::could not read Flutter ndkVersion"; exit 1; }
+          echo "Flutter NDK $ndkVer"
+          if [ -f "$ANDROID_HOME/ndk/$ndkVer/source.properties" ]; then
+            echo "NDK already present"
+            exit 0
+          fi
+          sdkTool="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$sdkTool" ] || sdkTool=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          test -x "$sdkTool" || { echo "::error::sdkmanager not found"; exit 1; }
+          for attempt in 1 2 3; do
+            if yes | "$sdkTool" --install "ndk;$ndkVer" > /tmp/ndk.log 2>&1 && test -f "$ANDROID_HOME/ndk/$ndkVer/source.properties"; then
+              echo "NDK $ndkVer installed"
+              exit 0
+            fi
+            echo "NDK install attempt $attempt failed"
+            tail -20 /tmp/ndk.log || true
+            rm -rf "$ANDROID_HOME/ndk/$ndkVer"
+            sleep 5
+          done
+          echo "::error::NDK $ndkVer could not be installed"
+          exit 1
       - name: Restore signing key
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
