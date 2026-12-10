@@ -99,13 +99,7 @@ open class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         systemBars = SystemBarController(this)
-        equalizer = EqualizerController(
-            this,
-            { flutterEngine },
-            mainHandler,
-            { NativeCrashLog.breadcrumb(this, it) },
-            { NativeCrashLog.write(this, it) }
-        )
+        equalizer = EqualizerController(this) { flutterEngine }
         audioFocus = AudioFocusController(
             this,
             mainHandler,

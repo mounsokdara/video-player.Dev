@@ -813,7 +813,7 @@ class _ThemeSettingsState extends State<ThemeSettings> {
             (MiniPlayerStyle.pillDock, 'Pill dock', 'Floating rounded pill above the nav, video fills it. Slide up to open, down to close'),
             (MiniPlayerStyle.tapOverlay, 'Tap overlay', 'Video only. Tap to show expand, close and playback controls'),
             (MiniPlayerStyle.controlCard, 'Control card', 'Video + rewind / play / forward strip'),
-            (MiniPlayerStyle.classicCard, 'Classic card', 'The original: video + title with previous / play / next. Drag, pinch, park'),
+            (MiniPlayerStyle.classicCard, 'Classic card', 'The original card with the title and previous / play / next. Drag, pinch, park'),
             (MiniPlayerStyle.cornerCard, 'Corner card', 'Video only with play and close on the corners'),
           ])
             RadioListTile<MiniPlayerStyle>(

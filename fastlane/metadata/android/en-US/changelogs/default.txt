@@ -58,7 +58,8 @@ An video Player Powerd by flutter
 
 ## Mini player and background
 
-- In-app mini player scales to the screen, 16:9 landscape or 9:16 portrait
+- In-app mini player scales to the screen and follows the video's shape, within 9 by 19 and 18 by 9
+- Seven mini player styles, Classic card, Title card, Bottom dock, Pill dock, Tap overlay, Control card and Corner card
 - Pinch to resize, park to an edge, swipe down to close
 - Quick gestures disabled while minimized
 - Picture-in-picture (system PIP)

@@ -72,10 +72,11 @@ Local-only Material 3 Android player. Playback uses its own engine (Android Medi
 ## Mini player background
 
 - Mini player and full player are one card with one video frame: tap to grow it to full screen, minimize to shrink it back, both with a spring scale animation
-- In-app mini player scales to the screen and follows the video's shape, limited to 9:19 (narrowest) and 18:9 (widest); the card width is limited too (120 up to the screen width minus the edge padding, or 45% of a wide screen)
-- Pill dock: a floating rounded pill with side margins above the navigation bar; the video fills it (cropped) under a dark gradient with title / channel and round play / pause and close buttons. It does not follow the finger: slide up to open, slide down to dismiss, tap to open; touches during a transition are ignored. The bottom dock thumbnail follows the same ratio limits
+- In-app mini player scales to the screen and follows the video's shape, limited to 9 by 19 at the narrowest and 18 by 9 at the widest. The card width is limited too, from 120 up to the screen width minus the edge padding, or 45% of a wide screen
+- Pill dock is a floating rounded pill with side margins above the navigation bar. The video fills it (cropped) under a dark gradient with title / channel and round play / pause and close buttons. It does not follow the finger, so slide up to open, slide down to dismiss, or tap to open. Touches during a transition are ignored. The bottom dock thumbnail follows the same ratio limits
 - Mini card can be dragged anywhere; it passes behind the bottom navigation bar and the side rail
-- Seven styles: Classic card (the original: title with previous / play / next), Title card (title, channel, play, close), Bottom dock, Pill dock, Tap overlay (tap shows expand, close, rewind, play, forward), Control card (rewind / play / forward strip) and Corner card (play and close on the corners); a narrow card keeps only evenly spaced buttons
+- Seven styles are Classic card (the original, title with previous / play / next), Title card (title, channel, play, close), Bottom dock, Pill dock, Tap overlay (tap shows expand, close, rewind, play, forward), Control card (rewind / play / forward strip) and Corner card (play and close on the corners). A narrow card keeps only evenly spaced buttons
+- Round buttons shrink while pressed
 - Playback progress line uses the theme (Material 3) colour
 - Settings preview draws the real card widgets
 - Pinch to resize, park to an edge, swipe down to close
