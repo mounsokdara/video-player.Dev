@@ -305,7 +305,7 @@ class _Screen extends StatelessWidget {
           right: 0,
           bottom: 0,
           height: MiniStylePreview._navH,
-          child: const NavigationBar(
+          child: NavigationBar(
             height: MiniStylePreview._navH,
             selectedIndex: 0,
             destinations: [
