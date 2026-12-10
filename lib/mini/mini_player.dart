@@ -1126,10 +1126,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final containerW = ui.lerpDouble(m.miniW, m.width, yT)!;
     final videoW = ui.lerpDouble(m.videoW0, containerW, xT)!;
     final videoHx = xT < 1 ? ui.lerpDouble(m.videoH0, m.shortH, xT)! : m.shortH;
-    final inset = m.pad * (1 - xT);
-    final lift = m.gapBottom * (1 - xT);
-    final compactH = videoHx + 2.0 * inset + (_isPill ? 0.0 : 2.0 * (1 - xT));
-    final dockTop = m.height - m.navBottom - lift - compactH + (compactH + lift) * dismissT;
+    final compactH = videoHx + (_isPill ? 0.0 : 2.0 * (1 - xT));
+    final dockTop = m.height - m.navBottom - compactH + compactH * dismissT;
     final top = yT > 0 ? ui.lerpDouble(m.height - m.navBottom - m.shortH, 0, yT)! : dockTop;
     final left = ui.lerpDouble(m.leftInset + (m.areaW - m.miniW) / 2, 0, yT)!;
     final cardH = yT > 0 ? math.max(m.height - top, 1.0) : compactH;
@@ -1142,12 +1140,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final playSlide = ((88 - remaining) / 44).clamp(0.0, 1.0).toDouble();
     final closeSlide = ((44 - remaining) / 40).clamp(0.0, 1.0).toDouble();
     final rowFade = (1 - yT * 3).clamp(0.0, 1.0).toDouble();
-    final titleFullW = math.max(0.0, m.miniW - m.videoW0 - 80 - 18 - m.pad * 2);
+    final titleFullW = math.max(0.0, m.miniW - m.videoW0 - 80 - 18);
     final titleW = math.max(0.0, titleFullW - (videoW - m.videoW0));
-    final dockY = (pageH - m.videoH0) / 2 + inset;
-    final rightPad = _isPill ? 12.0 : 4.0;
-    final cardR = _isPill ? MiniGeom.pillH / 2 * (1 - xT) : 0.0;
-    final videoR = _isPill ? 14.0 * (1 - xT) : 0.0;
+    final dockY = (pageH - m.videoH0) / 2;
 
     final closeFade = (_closingOut && _sd.target < 0.5) ? (yT * 2).clamp(0.0, 1.0).toDouble() : 1.0;
     final cardOpacity = _dismissed ? 0.0 : (1 - dismissT * 0.85) * closeFade;
@@ -1208,7 +1203,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                 onPointerDown: interactive
                     ? (ev) {
                         // Only the video / bar strip drags the dock.
-                        if (ev.localPosition.dy <= pageH + 2 * inset) _onFingerDown(ev, onCard: true);
+                        if (ev.localPosition.dy <= pageH) _onFingerDown(ev, onCard: true);
                       }
                     : null,
                 child: Material(
@@ -1216,38 +1211,79 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                   type: MaterialType.transparency,
                   child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: _isPill ? scheme.surfaceContainerHighest : scheme.surface,
-                    borderRadius: BorderRadius.circular(cardR),
+                    color: scheme.surface,
                     boxShadow: [
                       BoxShadow(
-                        color: Color.fromRGBO(0, 0, 0, (_isPill ? 0.28 : 0.18) * (1 - yT)),
-                        blurRadius: (_isPill ? 14 : 8) * (1 - yT),
-                        offset: Offset(0, _isPill ? 2 : -1),
+                        color: Color.fromRGBO(0, 0, 0, 0.18 * (1 - yT)),
+                        blurRadius: 8 * (1 - yT),
+                        offset: const Offset(0, -1),
                       ),
                     ],
                   ),
-                  child: ClipRRect(
-                  borderRadius: BorderRadius.circular(cardR),
                   child: Stack(
                     children: [
                       Positioned(
                         key: const ValueKey('dock-page'),
-                        left: inset,
-                        top: inset,
+                        left: 0,
+                        top: 0,
                         width: pageW,
                         height: pageH,
                         child: MediaQuery(
                           data: pageMq,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(videoR),
-                            child: ColoredBox(color: const Color(0xFF05060A), child: _page),
-                          ),
+                          child: ColoredBox(color: const Color(0xFF05060A), child: _page),
                         ),
                       ),
-                      if (rowFade > 0.001 && remaining > 2) ...[
+                      if (rowFade > 0.001 && _isPill) ...[
+                        Positioned(
+                          key: const ValueKey('pill-scrim'),
+                          left: 0,
+                          top: 0,
+                          width: containerW,
+                          height: pageH,
+                          child: IgnorePointer(
+                            child: ColoredBox(color: Color.fromRGBO(0, 0, 0, 0.55 * rowFade)),
+                          ),
+                        ),
+                        Positioned(
+                          key: const ValueKey('pill-title'),
+                          left: 14,
+                          top: 0,
+                          width: math.max(0.0, containerW - 14 - 88),
+                          height: pageH,
+                          child: IgnorePointer(
+                            child: Opacity(
+                              opacity: rowFade,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none)),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          key: const ValueKey('pill-play'),
+                          left: containerW - 4 - 80,
+                          top: (pageH - 40) / 2,
+                          child: _dockBtn(
+                            opacity: rowFade,
+                            onTap: () => unawaited(_togglePlay()),
+                            child: Icon(playing ? Icons.pause : Icons.play_arrow, size: 28, color: Colors.white),
+                          ),
+                        ),
+                        Positioned(
+                          key: const ValueKey('pill-close'),
+                          left: containerW - 4 - 40,
+                          top: (pageH - 40) / 2,
+                          child: _dockBtn(
+                            opacity: rowFade,
+                            onTap: () => _beginClose(stop: true),
+                            child: const Icon(Icons.close, size: 24, color: Colors.white),
+                          ),
+                        ),
+                      ] else if (rowFade > 0.001 && remaining > 2) ...[
                         Positioned(
                           key: const ValueKey('docked-title'),
-                          left: inset + videoW + 10,
+                          left: videoW + 10,
                           top: dockY,
                           width: titleW,
                           height: m.videoH0,
@@ -1275,7 +1311,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                         ),
                         Positioned(
                           key: const ValueKey('docked-play'),
-                          left: containerW - rightPad - 80 + 40 * playSlide,
+                          left: containerW - 4 - 80 + 40 * playSlide,
                           top: dockY + (m.videoH0 - 40) / 2,
                           child: _dockBtn(
                             opacity: (1 - playSlide) * rowFade,
@@ -1285,7 +1321,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                         ),
                         Positioned(
                           key: const ValueKey('docked-close'),
-                          left: containerW - rightPad - 40 + 40 * closeSlide,
+                          left: containerW - 4 - 40 + 40 * closeSlide,
                           top: dockY + (m.videoH0 - 40) / 2,
                           child: _dockBtn(
                             opacity: (1 - closeSlide) * rowFade,
@@ -1325,7 +1361,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                           ),
                         ),
                     ],
-                  ),
                   ),
                 ),
                 ),
