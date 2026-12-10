@@ -1727,9 +1727,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                           ? MiniClassicBar(
                                               title: item?.title ?? '',
                                               playing: playing,
-                                              onPrev: () => unawaited(widget.onPrev()),
+                                              onPrev: () => unawaited(_link.prev?.call() ?? Future<void>.value()),
                                               onPlay: () => unawaited(_togglePlay()),
-                                              onNext: () => unawaited(widget.onNext()),
+                                              onNext: () => unawaited(_link.next?.call() ?? Future<void>.value()),
                                               onControlDown: _markControlDown,
                                             )
                                           : MiniTitleBar(
