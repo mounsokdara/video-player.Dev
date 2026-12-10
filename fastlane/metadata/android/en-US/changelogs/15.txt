@@ -1,28 +1,29 @@
-## Added:
+## Added
 • Seven mini player styles in Theme, Classic card, Title card, Bottom dock, Pill dock, Tap overlay, Control card and Corner card, each with a live preview of the real controls
-• Pill dock, a floating rounded pill that stays still while you slide, then opens or closes on release, and a tap opens the player
+• Pill dock, a floating rounded pill that stays still while you slide, then opens or closes when you let go, and a tap opens the player
 • Tap overlay card with expand, close, rewind, play and forward over the video
-• Boncy effect
+• Bouncy effect
 • Import AI model (untested)
-• Tell you exctaly what build type youre using eg Guthib or fdroid
-• Delete Message
+• Shows exactly which build type you are using, for example GitHub or F-Droid
+• Delete message
 
-## Improvement:
-• Navigation bar slides down while the player opens and back up when it minimizes and new close/open animation
-• Player rewrite code based stack them in 1 group instead use duplicate UI
-• Re-Wrote hard coded mini player safe zone and hard code scale
+## Improvement
+• Navigation bar slides down while the player opens and back up when it minimizes, with a new close and open animation
+• Player rewrite, the code is stacked in one group instead of duplicating the UI
+• Rewrote the hardcoded mini player safe zone and scale
 • Mini player card follows the shape of the video, from 9 by 19 up to 18 by 9
 • Round mini player buttons shrink while pressed
 • Playback progress line on the mini player uses the theme color
 • Equalizer rewritten as one shared effect for the whole app, so it stays connected while paused and when you open or close the equalizer page
 • Videos from other apps are read in place, with no copy to cache
-• F-Droid build No longer ask for app installer permission when we try to do an update (due to thier advice "MR")
+• F-Droid build no longer asks for the app installer permission when you update, following their advice "MR"
 • APKs are named Video_Player_[Version]_[Architecture]_b-[Channel]
 
-## Fixed:
+## Fixed
+• When you rotate your phone to horizontal reverse, the navigation bar had too much empty space. The rail now starts at the screen edge, only the right side still uses the right padding, and the mini player left inset is the measured rail width only
 • Equalizer disconnected when you paused and opened the equalizer page, until you turned it on again or resumed the video
 • Buttons on mini player cards maximized the player instead of doing their action
 • Pill dock left a dark band under the video while it settled
-• When open from another app the video player dosent exit but it's instead go to the home screen
+• When opened from another app, the video player doesn't exit but goes to the home screen instead
 • Player crash when the playlist does not contain the opened video
 • App crashes when you resize to the smallest horizontal
