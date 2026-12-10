@@ -361,6 +361,22 @@ open class MainActivity : FlutterActivity() {
                             stopPlaybackService()
                             result.success(true)
                         }
+                        "setForceAlwaysPlay" -> {
+                            audioFocus.forceAlwaysPlay = call.argument<Boolean>("on") ?: false
+                            result.success(true)
+                        }
+                        "showTransferNotification" -> {
+                            val title = call.argument<String>("title") ?: "Transfer"
+                            val text = call.argument<String>("text") ?: ""
+                            val progress = call.argument<Int>("progress") ?: 0
+                            val max = call.argument<Int>("max") ?: 100
+                            showTransferNotification(title, text, progress, max)
+                            result.success(true)
+                        }
+                        "cancelTransferNotification" -> {
+                            cancelTransferNotification()
+                            result.success(true)
+                        }
                         "previewFrame" -> {
                             val path = call.argument<String>("path")
                                 ?: return@setMethodCallHandler result.error("ARG", "path", null)
@@ -757,6 +773,14 @@ open class MainActivity : FlutterActivity() {
 
         private fun handleIncoming(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == "com.mounsokdara.video_player.TRANSFER_CANCEL") {
+            emit(mapOf("type" to "transfer", "action" to "cancel"))
+            return
+        }
+        if (intent.getBooleanExtra("reveal_transfer", false)) {
+            emit(mapOf("type" to "transfer", "action" to "reveal"))
+            return
+        }
         val uri: Uri? = when (intent.action) {
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data
             Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) {
@@ -1568,4 +1592,58 @@ open class MainActivity : FlutterActivity() {
             }
         }
     }
+
+    private val transferNotifId = 77
+    private val transferChannel = "transfer_progress"
+
+    private fun ensureTransferChannel() {
+        if (android.os.Build.VERSION.SDK_INT < 26) return
+        val nm = getSystemService(android.app.NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(transferChannel) != null) return
+        val ch = android.app.NotificationChannel(
+            transferChannel,
+            "File transfer",
+            android.app.NotificationManager.IMPORTANCE_LOW
+        )
+        ch.description = "Copy, move and delete progress"
+        nm.createNotificationChannel(ch)
+    }
+
+    private fun showTransferNotification(title: String, text: String, progress: Int, max: Int) {
+        ensureTransferChannel()
+        val open = android.content.Intent(this, MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("reveal_transfer", true)
+        }
+        val pi = android.app.PendingIntent.getActivity(
+            this, 0, open,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val cancelIntent = android.content.Intent(this, MainActivity::class.java).apply {
+            action = "com.mounsokdara.video_player.TRANSFER_CANCEL"
+        }
+        val cancelPi = android.app.PendingIntent.getActivity(
+            this, 1, cancelIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(this, transferChannel)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(max.coerceAtLeast(1), progress.coerceIn(0, max.coerceAtLeast(1)), max <= 0)
+            .setContentIntent(pi)
+            .addAction(0, "Cancel", cancelPi)
+            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_PROGRESS)
+            .build()
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm?.notify(transferNotifId, n)
+    }
+
+    private fun cancelTransferNotification() {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm?.cancel(transferNotifId)
+    }
+
 }

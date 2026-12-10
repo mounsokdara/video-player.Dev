@@ -318,6 +318,35 @@ class AndroidBridge {
     } catch (_) {}
   }
 
+  static Future<void> setForceAlwaysPlay(bool on) async {
+    try {
+      await _ch.invokeMethod('setForceAlwaysPlay', {'on': on});
+    } catch (_) {}
+  }
+
+  static Future<void> showTransferNotification({
+    required String title,
+    required String text,
+    required int progress,
+    required int max,
+  }) async {
+    try {
+      await _ch.invokeMethod('showTransferNotification', {
+        'title': title,
+        'text': text,
+        'progress': progress,
+        'max': max,
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> cancelTransferNotification() async {
+    try {
+      await _ch.invokeMethod('cancelTransferNotification');
+    } catch (_) {}
+  }
+
+
   static Future<void> setStereoVolume(double left, double right) async {
     try {
       await _ch.invokeMethod('setStereoVolume', {

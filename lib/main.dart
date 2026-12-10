@@ -61,6 +61,7 @@ Future<void> main() async {
     };
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     await appSettings.load();
+    await AndroidBridge.setForceAlwaysPlay(appSettings.forceAlwaysPlay);
     await CrashLog.install();
     runApp(const VideoPlayerApp());
   }, (error, stack) {

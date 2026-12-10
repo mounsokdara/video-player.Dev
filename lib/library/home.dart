@@ -108,6 +108,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   void _onEvent(Map<String, dynamic> e) {
     final type = e['type'] as String? ?? '';
+    if (type == 'transfer') {
+      final action = e['action'] as String? ?? '';
+      if (action == 'reveal') {
+        revealTransferUi();
+      } else if (action == 'cancel') {
+        cancelActiveTransfer();
+      }
+      return;
+    }
     if (type == 'open') {
       final path = e['path'] as String?;
       final name = e['name'] as String?;

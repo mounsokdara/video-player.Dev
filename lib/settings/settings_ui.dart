@@ -548,6 +548,15 @@ class _VideoSettingsState extends State<VideoSettings> {
             onChanged: (v) => set(() => s.alwaysHideNavBar = v),
           ),
           SwitchListTile(
+            title: const Text('Force always play'),
+            subtitle: const Text('Do not pause when another app uses media. May overlap other audio.'),
+            value: s.forceAlwaysPlay,
+            onChanged: (v) {
+              set(() => s.forceAlwaysPlay = v);
+              unawaited(AndroidBridge.setForceAlwaysPlay(v));
+            },
+          ),
+          SwitchListTile(
             title: const Text('Background play'),
             subtitle: const Text('Keeps audio going with a music-style notification when you leave the app'),
             value: s.backgroundPlay,

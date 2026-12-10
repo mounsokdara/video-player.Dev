@@ -4,12 +4,23 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 class PasteProgress {
-  const PasteProgress({this.name = '', this.done = 0, this.total = 0, this.item = 0, this.items = 0});
+  const PasteProgress({
+    this.name = '',
+    this.done = 0,
+    this.total = 0,
+    this.item = 0,
+    this.items = 0,
+    this.elapsedMs = 0,
+    this.bytesPerSec = 0,
+  });
   final String name;
   final int done;
   final int total;
   final int item;
   final int items;
+  final int elapsedMs;
+  final int bytesPerSec;
+  double get fraction => total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
 }
 
 class PasteResult {
@@ -27,6 +38,8 @@ class PasteJob {
   bool _cancelled = false;
   bool get cancelled => _cancelled;
   final ValueNotifier<PasteProgress> progress = ValueNotifier(const PasteProgress());
+  final ValueNotifier<bool> hidden = ValueNotifier(false);
+  bool keepAwake = false;
   void cancel() => _cancelled = true;
 }
 
@@ -87,7 +100,17 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
   void tick(String name, int item, {bool force = false}) {
     if (!force && clock.elapsedMilliseconds - lastTick < 100) return;
     lastTick = clock.elapsedMilliseconds;
-    job.progress.value = PasteProgress(name: name, done: done, total: total, item: item, items: sources.length);
+    final ms = clock.elapsedMilliseconds.clamp(1, 1 << 30);
+    final bps = (done * 1000) ~/ ms;
+    job.progress.value = PasteProgress(
+      name: name,
+      done: done,
+      total: total,
+      item: item,
+      items: sources.length,
+      elapsedMs: ms,
+      bytesPerSec: bps,
+    );
   }
 
   Future<void> copyFile(File src, String dest, int item) async {

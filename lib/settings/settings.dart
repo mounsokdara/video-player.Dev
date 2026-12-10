@@ -36,6 +36,7 @@ class AppSettings {
   bool inAppMiniplayer = true;
   bool rememberBackgroundPlay = false;
   bool backgroundPlay = false;
+  bool forceAlwaysPlay = false;
   bool rememberAspect = true;
   AspectMode aspect = AspectMode.fit;
   bool resumePlayback = true;
@@ -234,6 +235,7 @@ class AppSettings {
     }
     rememberBackgroundPlay = p.getBool('rememberBackgroundPlay') ?? false;
     backgroundPlay = p.getBool('backgroundPlay') ?? false;
+    forceAlwaysPlay = p.getBool('forceAlwaysPlay') ?? false;
     rememberAspect = p.getBool('rememberAspect') ?? true;
     aspect = AspectMode.values[(p.getInt('aspect') ?? 0).clamp(0, AspectMode.values.length - 1)];
     resumePlayback = p.getBool('resumePlayback') ?? true;
@@ -403,6 +405,7 @@ class AppSettings {
     await p.setBool('inAppMiniplayer', inAppMiniplayer);
     await p.setBool('rememberBackgroundPlay', rememberBackgroundPlay);
     await p.setBool('backgroundPlay', backgroundPlay);
+    await p.setBool('forceAlwaysPlay', forceAlwaysPlay);
     await p.setBool('rememberAspect', rememberAspect);
     await p.setInt('aspect', aspect.index);
     await p.setBool('resumePlayback', resumePlayback);
