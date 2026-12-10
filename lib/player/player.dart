@@ -237,6 +237,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       if (e['type'] == 'media') {
         switch (e['action']) {
           case 'play':
+            if (PlaybackSession.away && !appSettings.backgroundPlay) break;
             unawaited(AndroidBridge.requestAudioFocus());
             vc?.setVolume(1);
             unawaited(AndroidBridge.setStereoVolume(appSettings.audioBalanceLeft, appSettings.audioBalanceRight));

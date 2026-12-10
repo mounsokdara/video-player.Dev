@@ -122,6 +122,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       final c = PlaybackSession.controller;
       switch (action) {
         case 'play':
+          if (PlaybackSession.away && !appSettings.backgroundPlay) break;
           unawaited(AndroidBridge.requestAudioFocus());
           c?.setVolume(1);
           unawaited(AndroidBridge.setStereoVolume(appSettings.audioBalanceLeft, appSettings.audioBalanceRight));

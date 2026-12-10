@@ -301,6 +301,7 @@ class PlaybackSession {
       try {
         if (c.value.isPlaying) await c.pause();
       } catch (_) {}
+      await AndroidBridge.abandonAudioFocus();
       await AndroidBridge.stopBackground();
       return;
     }
