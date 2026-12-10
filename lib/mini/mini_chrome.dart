@@ -39,6 +39,39 @@ class MiniStickyArrow extends StatelessWidget {
   }
 }
 
+/// Scales its child down while a finger is on it.
+class MiniPressScale extends StatefulWidget {
+  const MiniPressScale({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<MiniPressScale> createState() => _MiniPressScaleState();
+}
+
+class _MiniPressScaleState extends State<MiniPressScale> {
+  bool _down = false;
+
+  void _set(bool v) {
+    if (_down != v) setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _down ? 0.82 : 1.0,
+        duration: const Duration(milliseconds: 90),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 /// Round translucent icon button used on the cards and on the pill. It marks
 /// the touch as a control press on pointer down, so the card never treats it
 /// as a tap on the card itself.
@@ -64,16 +97,18 @@ class MiniRoundButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Listener(
       onPointerDown: (_) => onDown?.call(),
-      child: Material(
-        color: color,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Icon(icon, color: Colors.white, size: iconSize),
+      child: MiniPressScale(
+        child: Material(
+          color: color,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Icon(icon, color: Colors.white, size: iconSize),
+            ),
           ),
         ),
       ),
@@ -242,7 +277,9 @@ class _BarButton extends StatelessWidget {
         child: SizedBox(
           width: 36,
           height: MiniGeom.barH,
-          child: Icon(icon, size: 22, color: Theme.of(context).colorScheme.onSurface),
+          child: MiniPressScale(
+            child: Icon(icon, size: 22, color: Theme.of(context).colorScheme.onSurface),
+          ),
         ),
       ),
     );

@@ -1110,11 +1110,13 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   }
 
   Widget _pillCircle(Widget icon) {
-    return Container(
-      width: 36,
-      height: 36,
-      decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x40FFFFFF)),
-      child: Center(child: icon),
+    return MiniPressScale(
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x40FFFFFF)),
+        child: Center(child: icon),
+      ),
     );
   }
 

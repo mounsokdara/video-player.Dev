@@ -4,87 +4,47 @@ import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/mini/mini_chrome.dart';
 import 'package:video_player_app/mini/mini_geom.dart';
 
-/// Preview of a mini player style for the settings list. It draws the same
-/// card widgets the player uses, at their real size on a phone-sized screen,
-/// then scales the whole screen down.
+/// Preview of a mini player style for the settings list: only the mini player,
+/// built from the same widgets the player uses, at its real proportions and
+/// scaled evenly (never stretched), over a painted sample video frame.
 class MiniStylePreview extends StatelessWidget {
   const MiniStylePreview({super.key, required this.style});
 
   final MiniPlayerStyle style;
 
+  static const _cardW = 194.0;
   static const _screenW = 360.0;
-  static const _screenH = 640.0;
-  static const _navH = 80.0;
+  static const _title = 'Holiday clip.mp4';
+  static const _channel = 'Movies';
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final (size, mini) = _mini(cs);
     return IgnorePointer(
       child: Container(
-        width: 96,
-        height: 170,
+        width: 132,
+        height: 86,
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: cs.outlineVariant),
+          color: cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(10),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(7),
-          child: FittedBox(
-            fit: BoxFit.fill,
-            child: SizedBox(
-              width: _screenW,
-              height: _screenH,
-              child: MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  size: const Size(_screenW, _screenH),
-                  padding: EdgeInsets.zero,
-                  viewPadding: EdgeInsets.zero,
-                  viewInsets: EdgeInsets.zero,
-                ),
-                child: _Screen(style: style),
-              ),
-            ),
-          ),
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: SizedBox(width: size.width, height: size.height, child: mini),
         ),
       ),
     );
   }
-}
 
-class _Screen extends StatelessWidget {
-  const _Screen({required this.style});
-
-  final MiniPlayerStyle style;
-
-  static const _title = 'Holiday clip.mp4';
-  static const _channel = 'Movies';
-
-  Widget _row(ColorScheme cs) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: Row(
-        children: [
-          Container(
-            width: 110,
-            height: 62,
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(height: 12, color: cs.outline.withValues(alpha: 0.35)),
-                const SizedBox(height: 8),
-                Container(height: 10, width: 90, color: cs.outline.withValues(alpha: 0.2)),
-              ],
-            ),
-          ),
-        ],
-      ),
+  Widget _card(ColorScheme cs, Widget body) {
+    return Material(
+      color: cs.surface,
+      elevation: 4,
+      borderRadius: BorderRadius.circular(MiniGeom.cardRadius),
+      clipBehavior: Clip.antiAlias,
+      child: body,
     );
   }
 
@@ -94,15 +54,7 @@ class _Screen extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF2B3A55), Color(0xFF6B4E8F)],
-              ),
-            ),
-          ),
+          const _FakeVideo(),
           ...over,
           const Align(alignment: Alignment.bottomCenter, child: MiniProgressLine(value: 0.35)),
         ],
@@ -110,90 +62,93 @@ class _Screen extends StatelessWidget {
     );
   }
 
-  Widget _card(ColorScheme cs, Widget body) {
-    return Positioned(
-      right: 14,
-      bottom: MiniStylePreview._navH + 14,
-      width: 194,
-      child: Material(
-        color: cs.surface,
-        elevation: 4,
-        borderRadius: BorderRadius.circular(MiniGeom.cardRadius),
-        clipBehavior: Clip.antiAlias,
-        child: body,
+  /// The sample video, cropped to cover a box of any ratio.
+  Widget _cover() {
+    return const ClipRect(
+      child: FittedBox(
+        fit: BoxFit.cover,
+        child: SizedBox(width: 320, height: 180, child: _FakeVideo()),
       ),
     );
   }
 
-  Widget _mini(ColorScheme cs) {
+  (Size, Widget) _mini(ColorScheme cs) {
     void noop() {}
+    const videoH = _cardW * 9 / 16;
     switch (style) {
       case MiniPlayerStyle.floating:
-        return _card(
-          cs,
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _frame(),
-              MiniTitleBar(title: _title, channel: _channel, playing: true, onPlay: noop, onClose: noop),
-            ],
+        return (
+          const Size(_cardW, videoH + MiniGeom.barH),
+          _card(
+            cs,
+            Column(
+              children: [
+                _frame(),
+                MiniTitleBar(title: _title, channel: _channel, playing: true, onPlay: noop, onClose: noop),
+              ],
+            ),
           ),
         );
       case MiniPlayerStyle.controlCard:
-        return _card(
-          cs,
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _frame(
-                over: [
-                  Positioned(right: 4, top: 4, child: MiniRoundButton(icon: Icons.close_rounded, onTap: noop)),
-                ],
-              ),
-              MiniTransportBar(playing: true, onBack: noop, onPlay: noop, onForward: noop),
-            ],
+        return (
+          const Size(_cardW, videoH + MiniGeom.barH),
+          _card(
+            cs,
+            Column(
+              children: [
+                _frame(
+                  over: [
+                    Positioned(right: 4, top: 4, child: MiniRoundButton(icon: Icons.close_rounded, onTap: noop)),
+                  ],
+                ),
+                MiniTransportBar(playing: true, onBack: noop, onPlay: noop, onForward: noop),
+              ],
+            ),
           ),
         );
       case MiniPlayerStyle.tapOverlay:
-        return _card(
-          cs,
-          _frame(
-            over: [
-              const ColoredBox(color: Color(0x99000000)),
-              Positioned(left: 4, top: 4, child: MiniRoundButton(icon: Icons.open_in_full_rounded, onTap: noop)),
-              Positioned(right: 4, top: 4, child: MiniRoundButton(icon: Icons.close_rounded, onTap: noop)),
-              Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    MiniRoundButton(icon: Icons.replay_10_rounded, onTap: noop),
-                    const SizedBox(width: 10),
-                    MiniRoundButton(icon: Icons.pause_rounded, size: 40, iconSize: 26, onTap: noop),
-                    const SizedBox(width: 10),
-                    MiniRoundButton(icon: Icons.forward_10_rounded, onTap: noop),
-                  ],
+        return (
+          const Size(_cardW, videoH),
+          _card(
+            cs,
+            _frame(
+              over: [
+                const ColoredBox(color: Color(0x99000000)),
+                Positioned(left: 4, top: 4, child: MiniRoundButton(icon: Icons.open_in_full_rounded, onTap: noop)),
+                Positioned(right: 4, top: 4, child: MiniRoundButton(icon: Icons.close_rounded, onTap: noop)),
+                Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      MiniRoundButton(icon: Icons.replay_10_rounded, onTap: noop),
+                      const SizedBox(width: 10),
+                      MiniRoundButton(icon: Icons.pause_rounded, size: 40, iconSize: 26, onTap: noop),
+                      const SizedBox(width: 10),
+                      MiniRoundButton(icon: Icons.forward_10_rounded, onTap: noop),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       case MiniPlayerStyle.cornerCard:
-        return _card(
-          cs,
-          _frame(
-            over: [
-              Positioned(left: 4, top: 4, child: MiniRoundButton(icon: Icons.pause_rounded, onTap: noop)),
-              Positioned(right: 4, top: 4, child: MiniRoundButton(icon: Icons.close_rounded, onTap: noop)),
-            ],
+        return (
+          const Size(_cardW, videoH),
+          _card(
+            cs,
+            _frame(
+              over: [
+                Positioned(left: 4, top: 4, child: MiniRoundButton(icon: Icons.pause_rounded, onTap: noop)),
+                Positioned(right: 4, top: 4, child: MiniRoundButton(icon: Icons.close_rounded, onTap: noop)),
+              ],
+            ),
           ),
         );
       case MiniPlayerStyle.docked:
-        return Positioned(
-          left: 0,
-          right: 0,
-          bottom: MiniStylePreview._navH,
-          height: MiniGeom.dockH,
-          child: ColoredBox(
+        return (
+          const Size(_screenW, MiniGeom.dockH),
+          ColoredBox(
             color: cs.surface,
             child: Stack(
               children: [
@@ -202,15 +157,7 @@ class _Screen extends StatelessWidget {
                     SizedBox(
                       width: (MiniGeom.dockH - 2) * 16 / 9,
                       height: MiniGeom.dockH - 2,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF2B3A55), Color(0xFF6B4E8F)],
-                          ),
-                        ),
-                      ),
+                      child: _cover(),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -235,25 +182,14 @@ class _Screen extends StatelessWidget {
           ),
         );
       case MiniPlayerStyle.pillDock:
-        return Positioned(
-          left: MiniGeom.pillSide,
-          right: MiniGeom.pillSide,
-          bottom: MiniStylePreview._navH + MiniGeom.pillGap,
-          height: MiniGeom.pillH,
-          child: ClipRRect(
+        return (
+          const Size(_screenW - 2 * MiniGeom.pillSide, MiniGeom.pillH),
+          ClipRRect(
             borderRadius: BorderRadius.circular(MiniGeom.pillH / 2),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF2B3A55), Color(0xFF6B4E8F)],
-                    ),
-                  ),
-                ),
+                _cover(),
                 const DecoratedBox(decoration: miniPillScrim),
                 Padding(
                   padding: const EdgeInsets.only(left: 20, right: 12),
@@ -282,41 +218,37 @@ class _Screen extends StatelessWidget {
         );
     }
   }
+}
+
+/// A painted stand-in for a video frame: sky, sun and two hills.
+class _FakeVideo extends StatelessWidget {
+  const _FakeVideo();
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Stack(
-      children: [
-        Positioned.fill(child: ColoredBox(color: cs.surface)),
-        const Positioned(
-          left: 16,
-          top: 36,
-          child: Text('Videos', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 96,
-          child: Column(children: [_row(cs), _row(cs), _row(cs), _row(cs)]),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: MiniStylePreview._navH,
-          child: NavigationBar(
-            height: MiniStylePreview._navH,
-            selectedIndex: 0,
-            destinations: [
-              NavigationDestination(icon: Icon(Icons.play_circle_outline), selectedIcon: Icon(Icons.play_circle), label: 'Videos'),
-              NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: 'Folders'),
-              NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
-            ],
-          ),
-        ),
-        _mini(cs),
-      ],
+  Widget build(BuildContext context) => const CustomPaint(painter: _FakeVideoPainter());
+}
+
+class _FakeVideoPainter extends CustomPainter {
+  const _FakeVideoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF3B5B9A), Color(0xFFF2A65A)],
+        ).createShader(Offset.zero & size),
     );
+    canvas.drawCircle(Offset(w * 0.72, h * 0.34), h * 0.13, Paint()..color = const Color(0xFFFFE9A8));
+    canvas.drawOval(Rect.fromLTWH(-w * 0.2, h * 0.62, w * 0.85, h * 0.6), Paint()..color = const Color(0xFF2F4A3A));
+    canvas.drawOval(Rect.fromLTWH(w * 0.3, h * 0.72, w * 0.9, h * 0.6), Paint()..color = const Color(0xFF1F3329));
   }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
