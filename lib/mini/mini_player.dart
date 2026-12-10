@@ -332,9 +332,14 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       final side = _parkSide != 0
           ? _parkSide
           : (scaled.dx + newW / 2 < newSize.width / 2 ? -1 : 1);
-      final targetX = side < 0 ? -newW : newSize.width;
+      final clipL = widget.navClipLeft;
+      final targetX = side < 0 ? -newW + clipL : newSize.width;
       final maxY = math.max(safe.top, safe.bottom - newH);
-      final targetY = scaled.dy.clamp(safe.top, maxY).toDouble();
+      var targetY = scaled.dy.clamp(safe.top, maxY).toDouble();
+      final ah = MiniGeom.arrowH;
+      final lo = safe.top + ah / 2 - newH / 2;
+      final hi = safe.bottom - ah / 2 - newH / 2;
+      if (hi >= lo) targetY = targetY.clamp(lo, hi).toDouble();
       _w = newW;
       _parked = true;
       _parkSide = side;
@@ -964,9 +969,14 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (!_multi && overhang >= full) {
       final side = probe.dx < 0 ? -1 : 1;
       _pauseForPark();
-      final targetX = side < 0 ? -settledW : screen.width;
+      final clipL = widget.navClipLeft;
+      final targetX = side < 0 ? -settledW + clipL : screen.width;
       final maxY = math.max(safe.top, safe.bottom - settledH);
-      final targetY = probe.dy.clamp(safe.top, maxY).toDouble();
+      var targetY = probe.dy.clamp(safe.top, maxY).toDouble();
+      final ah = MiniGeom.arrowH;
+      final lo = safe.top + ah / 2 - settledH / 2;
+      final hi = safe.bottom - ah / 2 - settledH / 2;
+      if (hi >= lo) targetY = targetY.clamp(lo, hi).toDouble();
       setState(() {
         _parked = true;
         _parkSide = side;
@@ -1305,7 +1315,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     } else {
       arrowLeft = 0;
     }
-    final arrowTop = pos.dy + h / 2 - MiniGeom.arrowH / 2;
+    final safeY = _safe;
+    final arrowTop = (pos.dy + h / 2 - MiniGeom.arrowH / 2)
+        .clamp(safeY.top, math.max(safeY.top, safeY.bottom - MiniGeom.arrowH))
+        .toDouble();
 
     var dismissProgress = 1.0;
     if (pos.dy > _screen.height - h) {
