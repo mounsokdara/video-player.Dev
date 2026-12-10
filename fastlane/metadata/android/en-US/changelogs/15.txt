@@ -28,3 +28,4 @@
 • When opened from another app, the video player doesn't exit but goes to the home screen instead
 • Player crash when the playlist does not contain the opened video
 • App crashes when you resize to the smallest horizontal
+• Auto Resume in background bug: When you play a video then switch to another app after you paused a video from another app, this cause my app to play in the background even though you have background turn on 
