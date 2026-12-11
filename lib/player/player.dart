@@ -566,8 +566,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       }
       vc = engine;
       PlaybackSession.bind(engine, item);
-      if (leaving != null && PlaybackSession.isDeleted(leaving) && leaving != item.path) {
-        PlaybackSession.markDeleted([leaving]);
+      if (leaving != null && leaving != item.path) {
+        if (PlaybackSession.isDeleted(leaving) || PlaybackSession.isMissingSource(leaving)) {
+          PlaybackSession.markDeleted([leaving]);
+        }
       }
       _syncPlaylistFromSession();
       _openFails = 0;
@@ -1611,7 +1613,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
           ? null
           : () {
               if (i == index) return;
+              final leaving = item.path;
               index = i;
+              if (PlaybackSession.isDeleted(leaving)) {
+                PlaybackSession.markDeleted([leaving]);
+                _syncPlaylistFromSession();
+                final ni = list.indexWhere((x) => x.path == v.path);
+                if (ni >= 0) index = ni;
+              }
               unawaited(_openCurrent());
             },
       child: Padding(
@@ -1646,8 +1655,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${formatDuration(v.duration)}  ·  ${formatBytes(v.size)}',
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+                    PlaybackSession.isDeleted(v.path)
+                        ? 'Deleted  ·  still playing from memory'
+                        : '${formatDuration(v.duration)}  ·  ${formatBytes(v.size)}',
+                    style: TextStyle(
+                      color: PlaybackSession.isDeleted(v.path) ? scheme.error : scheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),

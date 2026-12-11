@@ -480,14 +480,18 @@ class PlaybackSession {
   }
 
   static void _dropDeletedExcept(String? keepPath) {
-    final before = playlist.length;
     playlist = [
       for (final v in playlist)
         if (v.path == keepPath || !deletedPaths.contains(v.path)) v,
     ];
-    if (playlist.length != before && keepPath != null) {
+    if (keepPath != null) {
       final i = playlist.indexWhere((v) => v.path == keepPath);
       if (i >= 0) index = i;
+      else if (index >= playlist.length) {
+        index = playlist.isEmpty ? 0 : playlist.length - 1;
+      }
+    } else if (index >= playlist.length) {
+      index = playlist.isEmpty ? 0 : playlist.length - 1;
     }
   }
 
@@ -561,8 +565,12 @@ class PlaybackSession {
       await AndroidBridge.requestAudioFocus();
       controller = engine;
       item = next;
-      playlist = List<VideoItem>.from(list);
-      index = at;
+      playlist = [
+        for (final v in list)
+          if (v.path == next.path || !deletedPaths.contains(v.path)) v,
+      ];
+      final at2 = playlist.indexWhere((v) => v.path == next.path);
+      index = at2 >= 0 ? at2 : 0;
       keepAlive = true;
       _failStreak = 0;
       _listen();
