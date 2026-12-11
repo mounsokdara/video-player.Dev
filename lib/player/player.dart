@@ -1590,8 +1590,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${formatDuration(v.duration)}  ·  ${formatBytes(v.size)}',
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+                    PlaybackSession.isDeleted(v.path)
+                        ? 'Deleted  ·  still playing from memory'
+                        : '${formatDuration(v.duration)}  ·  ${formatBytes(v.size)}',
+                    style: TextStyle(
+                      color: PlaybackSession.isDeleted(v.path) ? scheme.error : scheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),

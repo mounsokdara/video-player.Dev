@@ -30,6 +30,8 @@ class PlaybackSession {
   static PlaybackEngine? controller;
   static VideoItem? item;
   static List<VideoItem> playlist = [];
+  /// Paths removed from storage but still playable from RAM / open decoder.
+  static final Set<String> deletedPaths = <String>{};
   static int index = 0;
   static bool keepAlive = false;
   /// When true, the in-app mini-player overlay is hidden while the session
@@ -229,6 +231,7 @@ class PlaybackSession {
     controller = null;
     item = null;
     playlist = [];
+    deletedPaths.clear();
     onMutated?.call();
     try {
       await dying?.pause();
@@ -431,6 +434,42 @@ class PlaybackSession {
     return math.max(0, math.min(n - 1, raw));
   }
 
+  static bool isDeleted(String? path) => path != null && deletedPaths.contains(path);
+
+  static void markDeleted(Iterable<String> paths) {
+    for (final path in paths) {
+      if (path.isEmpty) continue;
+      deletedPaths.add(path);
+    }
+    final current = item?.path;
+    final before = playlist.length;
+    playlist = [
+      for (final v in playlist)
+        if (v.path == current || !deletedPaths.contains(v.path)) v,
+    ];
+    if (playlist.length != before) {
+      if (current != null) {
+        final i = playlist.indexWhere((v) => v.path == current);
+        if (i >= 0) index = i;
+      } else if (index >= playlist.length) {
+        index = playlist.isEmpty ? 0 : playlist.length - 1;
+      }
+      onMutated?.call();
+    }
+  }
+
+  static void _dropDeletedExcept(String? keepPath) {
+    final before = playlist.length;
+    playlist = [
+      for (final v in playlist)
+        if (v.path == keepPath || !deletedPaths.contains(v.path)) v,
+    ];
+    if (playlist.length != before && keepPath != null) {
+      final i = playlist.indexWhere((v) => v.path == keepPath);
+      if (i >= 0) index = i;
+    }
+  }
+
   static Future<void> skip(int delta, {bool fromEnd = false, bool fromError = false}) async {
     if (_busy) {
       if (!fromEnd && !fromError) _queuedDelta += delta;
@@ -458,7 +497,12 @@ class PlaybackSession {
     } else {
       _failStreak = 0;
     }
+    final leaving = item?.path;
     final ok = await swapTo(list[next], list: list, at: next);
+    if (ok && leaving != null && deletedPaths.contains(leaving)) {
+      _dropDeletedExcept(item?.path);
+      onMutated?.call();
+    }
     if (!ok && list.length > 1 && _failStreak < list.length) {
       await skip(1, fromError: true);
     }

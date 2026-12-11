@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import 'package:video_player_app/native/android_bridge.dart';
+import 'package:video_player_app/playback/session.dart';
 import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/library/file_transfer.dart';
 import 'package:video_player_app/settings/settings.dart';
@@ -481,12 +482,17 @@ class LibraryService {
       leftover = leftover.where((v) => File(v.path).existsSync()).toList();
     }
     var ok = leftover.isEmpty;
+    final removed = <String>[];
     for (final v in items) {
       if (!File(v.path).existsSync()) {
         videos.removeWhere((x) => x.id == v.id || x.path == v.path);
+        removed.add(v.path);
       } else {
         ok = false;
       }
+    }
+    if (removed.isNotEmpty) {
+      PlaybackSession.markDeleted(removed);
     }
     _rebuildFolders();
     return ok;

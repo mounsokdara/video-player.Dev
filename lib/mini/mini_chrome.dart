@@ -53,7 +53,8 @@ class _MiniPressScaleState extends State<MiniPressScale> {
   bool _down = false;
 
   void _set(bool v) {
-    if (_down != v) setState(() => _down = v);
+    if (!mounted || _down == v) return;
+    setState(() => _down = v);
   }
 
   @override

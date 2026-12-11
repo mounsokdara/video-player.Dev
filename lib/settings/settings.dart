@@ -80,6 +80,7 @@ class AppSettings {
   bool alwaysHideNavBar = false;
   bool developerEnabled = false;
   bool debugLog = false;
+  bool consoleLogCrashes = true;
   bool videoLogOverlay = false;
   bool videoLogShowState = true;
   bool videoLogShowMedia = true;
@@ -276,6 +277,7 @@ class AppSettings {
     alwaysHideNavBar = p.getBool('alwaysHideNavBar') ?? false;
     developerEnabled = p.getBool('developerEnabled') ?? false;
     debugLog = p.getBool('debugLog') ?? false;
+    consoleLogCrashes = p.getBool('consoleLogCrashes') ?? true;
     videoLogOverlay = p.getBool('videoLogOverlay') ?? false;
     videoLogShowState = p.getBool('videoLogShowState') ?? true;
     videoLogShowMedia = p.getBool('videoLogShowMedia') ?? true;
@@ -446,6 +448,7 @@ class AppSettings {
     await p.setBool('alwaysHideNavBar', alwaysHideNavBar);
     await p.setBool('developerEnabled', developerEnabled);
     await p.setBool('debugLog', debugLog);
+    await p.setBool('consoleLogCrashes', consoleLogCrashes);
     await p.setBool('videoLogOverlay', videoLogOverlay);
     await p.setBool('videoLogShowState', videoLogShowState);
     await p.setBool('videoLogShowMedia', videoLogShowMedia);

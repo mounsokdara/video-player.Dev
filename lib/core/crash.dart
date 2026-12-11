@@ -109,6 +109,7 @@ class CrashLog {
     if (extra != null && extra.trim().isNotEmpty) buf.writeln(extra.trim());
     reports.add(buf.toString().trim());
     if (reports.length > _max) reports.removeAt(0);
+    DeveloperLog.appendCrash(buf.toString().trim());
     DeveloperLog.append('$kind $message');
     const autoShow = {
       'PLAY',
