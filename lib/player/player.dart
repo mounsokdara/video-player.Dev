@@ -149,12 +149,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   final GlobalKey _ytVideoKey = GlobalKey();
   final ScrollController _ytScroll = ScrollController();
   final ValueNotifier<int> _posTick = ValueNotifier<int>(0);
-  late List<VideoItem> _playlist;
+  late List<VideoItem> _queue;
   VoidCallback? _prevSessionMutated;
   VoidCallback? _wrappedMutated;
 
-  VideoItem get item => _playlist[index.clamp(0, _playlist.isEmpty ? 0 : _playlist.length - 1)];
-  List<VideoItem> get list => _playlist;
+  VideoItem get item => _queue[index.clamp(0, _queue.isEmpty ? 0 : _queue.length - 1)];
+  List<VideoItem> get list => _queue;
   bool get _watch => appSettings.playlistStyle == PlaylistUiStyle.youtube && _ytMaxAnim.value < 0.85;
   bool get _busyGesture => _pinching || _gesture == 'pan' || _gesture == 'hold' || _gesture == 'pinch';
 
@@ -174,7 +174,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       }
     });
     WidgetsBinding.instance.addObserver(this);
-    _playlist = List<VideoItem>.from(widget.playlist);
+    _queue = List<VideoItem>.from(widget.playlist);
     _prevSessionMutated = PlaybackSession.onMutated;
     _wrappedMutated = () {
       _prevSessionMutated?.call();
@@ -476,6 +476,25 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
 
   double _lastSavedProgress = -1;
   String? _lastSavedPath;
+
+  void _syncPlaylistFromSession() {
+    final s = PlaybackSession.playlist;
+    if (s.isEmpty) return;
+    final path = PlaybackSession.item?.path;
+    _queue = [
+      for (final v in s)
+        if (v.path == path || !PlaybackSession.isDeleted(v.path)) v,
+    ];
+    if (_queue.isEmpty) _queue = List<VideoItem>.from(s);
+    if (path != null) {
+      final i = _queue.indexWhere((v) => v.path == path);
+      if (i >= 0) index = i;
+    }
+    if (index >= _queue.length) {
+      index = _queue.isEmpty ? 0 : _queue.length - 1;
+    }
+    if (mounted) setState(() {});
+  }
 
   Future<void> _openCurrent() async {
     final gen = ++_playerGen;
