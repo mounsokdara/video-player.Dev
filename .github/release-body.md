@@ -21,9 +21,10 @@
 - APKs are named Video_Player_[Version]_[Architecture]_b-[Channel]
 - app no longer attempt to ask for `"MANAGE_EXTERNAL_STORAGE"` if you have android 10, mow it's instead check for android 11 or above. This permission only ask when you wanted to `write` your storage, like: rename, copy/cut, and delete
 - Auto unhide mini player when u open same video
-- removed the built-in flutter leftover stackbar
-- the stackbar no longer stay behind mini player
+- Removed the built-in flutter leftover stackbar
+- Da stackbar no longer stay behind mini player
 - Notify you unsupprted format lol
+- Deleted video is still be able to open by clicking mini player instead of fail, in da playlist it will mark as deleted onces you switches, the video automaticly removed from da playlist
 ## Fixed
 - When you rotate your phone to horizontal reverse, the navigation bar had too much empty space.
 - Sticky mini player safe zone including sticky arrow
