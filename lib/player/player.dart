@@ -149,8 +149,19 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   VoidCallback? _prevSessionMutated;
   VoidCallback? _wrappedMutated;
 
-  VideoItem get item => _queue[index.clamp(0, _queue.isEmpty ? 0 : _queue.length - 1)];
-  List<VideoItem> get list => _queue;
+  VideoItem get item {
+    if (_queue.isEmpty) {
+      final s = PlaybackSession.item;
+      if (s != null) return s;
+      if (widget.playlist.isNotEmpty) {
+        return widget.playlist[widget.index.clamp(0, widget.playlist.length - 1)];
+      }
+      throw StateError('Player queue is empty');
+    }
+    return _queue[index.clamp(0, _queue.length - 1)];
+  }
+
+  List<VideoItem> get list => _queue.isNotEmpty ? _queue : widget.playlist;
   bool get _watch => appSettings.playlistStyle == PlaylistUiStyle.youtube && _ytMaxAnim.value < 0.85;
   bool get _busyGesture => _pinching || _gesture == 'pan' || _gesture == 'hold' || _gesture == 'pinch';
 
@@ -474,19 +485,25 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     final keep = keepPath ?? PlaybackSession.item?.path;
     final s = PlaybackSession.playlist.isNotEmpty
         ? PlaybackSession.playlist
-        : List<VideoItem>.from(_queue);
-    _queue = [
+        : List<VideoItem>.from(_queue.isNotEmpty ? _queue : widget.playlist);
+    final next = [
       for (final v in s)
         if (v.path == keep || !PlaybackSession.isDeleted(v.path)) v,
     ];
-    if (_queue.isEmpty && keep != null) {
+    if (next.isEmpty && keep != null) {
       for (final v in s) {
         if (v.path == keep) {
-          _queue = [v];
+          next.add(v);
           break;
         }
       }
     }
+    if (next.isEmpty && _queue.isNotEmpty) {
+      if (mounted) setState(() {});
+      return;
+    }
+    if (next.isEmpty) return;
+    _queue = next;
     if (keep != null) {
       final i = _queue.indexWhere((v) => v.path == keep);
       if (i >= 0) index = i;

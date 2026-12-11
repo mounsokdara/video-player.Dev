@@ -428,7 +428,14 @@ class PlaybackSession {
   static bool isDeleted(String? path) => path != null && deletedPaths.contains(path);
 
   static bool isMissingSource(String path) {
+    if (path.isEmpty) return true;
     if (deletedPaths.contains(path)) return true;
+    if (path.startsWith('content:') ||
+        path.startsWith('http://') ||
+        path.startsWith('https://') ||
+        path.startsWith('android.resource:')) {
+      return false;
+    }
     try {
       return !File(path).existsSync();
     } catch (_) {
