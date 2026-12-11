@@ -52,6 +52,7 @@ open class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val REQ_PICK_TEXT = 7421
+    private val reqFolderAccess = 7422
     private var pendingTextPick: MethodChannel.Result? = null
     private var previewRetriever: MediaMetadataRetriever? = null
     private var previewBoundPath: String? = null
@@ -63,6 +64,19 @@ open class MainActivity : FlutterActivity() {
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == reqFolderAccess) {
+            val tree = data?.data
+            if (resultCode == Activity.RESULT_OK && tree != null) {
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        tree,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+                } catch (ignored: Exception) {
+                }
+            }
+            return
+        }
         if (requestCode != REQ_PICK_TEXT) {
             super.onActivityResult(requestCode, resultCode, data)
             return
@@ -200,17 +214,25 @@ open class MainActivity : FlutterActivity() {
                             result.success(
                                 if (Build.VERSION.SDK_INT >= 30)
                                     Environment.isExternalStorageManager()
-                                else true
+                                else
+                                    checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                                        android.content.pm.PackageManager.PERMISSION_GRANTED
                             )
                         }
                         "requestAllFilesAccess" -> {
                             if (Build.VERSION.SDK_INT >= 30) {
-                                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-                                intent.data = Uri.parse("package:$packageName")
-                                startActivity(intent)
+                                try {
+                                    startActivity(
+                                        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                                            .setData(Uri.parse("package:$packageName"))
+                                    )
+                                } catch (e: Exception) {
+                                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                                }
                             }
                             result.success(true)
                         }
+                        "openFolderAccess" -> result.success(openFolderAccess(call.argument<String>("path")))
                         "canManageMedia" -> {
                             result.success(
                                 if (Build.VERSION.SDK_INT >= 31) MediaStore.canManageMedia(this) else true
@@ -1380,6 +1402,37 @@ open class MainActivity : FlutterActivity() {
     }
 
     /** Opens any file in another app (chooser). Returns false if the file is missing or no app can open it. */
+    @Suppress("DEPRECATION")
+    private fun openFolderAccess(path: String?): Boolean {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        )
+        folderDocumentId(path)?.let {
+            intent.putExtra(
+                android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", it)
+            )
+        }
+        return try {
+            startActivityForResult(intent, reqFolderAccess)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun folderDocumentId(path: String?): String? {
+        if (path.isNullOrEmpty()) return null
+        val primary = Environment.getExternalStorageDirectory().absolutePath
+        if (path == primary || path.startsWith("$primary/")) {
+            return "primary:" + path.removePrefix(primary).trimStart('/')
+        }
+        val m = Regex("^/storage/([^/]+)(?:/(.*))?$").find(path) ?: return null
+        return m.groupValues[1] + ":" + m.groupValues[2]
+    }
+
     private fun openWithOtherApp(path: String?): Boolean {
         if (path == null) return false
         return try {

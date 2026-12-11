@@ -9,6 +9,7 @@ import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/native/android_bridge.dart';
 import 'package:video_player_app/core/crash.dart';
 import 'package:video_player_app/core/insets.dart';
+import 'package:video_player_app/library/delete_progress.dart';
 import 'package:video_player_app/library/entry.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/library/paste_dialog.dart';
@@ -458,21 +459,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           'Delete $what?',
           folders.isEmpty ? 'This cannot be undone.' : 'Folders are deleted with everything inside them. This cannot be undone.',
         );
-    if (ok != true) return;
-    var done = true;
-    for (final f in folders) {
-      if (!await library.deletePath(f)) done = false;
-    }
-    for (final f in loose) {
-      if (!await library.deletePath(f)) done = false;
-    }
-    if (items.isNotEmpty && !await library.deleteVideos(items)) done = false;
+    if (ok != true || !mounted) return;
+    final done = await deleteWithProgress(context, paths: [...folders, ...loose], videos: items);
     if (!done && mounted) {
       showAllFilesFailed(context, 'Delete');
     } else if (mounted) {
       SlideSnackBar.show(
         context,
-        message: 'Deleted $what',
+        message: deletedMessage('Deleted $what', [...folders, ...loose, ...items.map((v) => v.path)]),
         behavior: SnackBarBehavior.floating,
       );
     }
@@ -589,7 +583,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (res.cancelled) {
       SlideSnackBar.show(context, message: 'Cancelled. Partly copied files were removed.', behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 3));
     } else if (res.failed > 0) {
-      showAllFilesFailed(context, 'Paste');
+      await showAccessFailed(context, 'Paste', res.failedPath ?? dir);
     }
   }
 

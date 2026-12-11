@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:vibration/vibration.dart';
+import 'package:video_player_app/library/delete_progress.dart';
 import 'package:video_player_app/accessibility/live_caption/live_caption_overlay.dart';
 import 'package:video_player_app/playback/engine.dart';
 import 'package:volume_controller/volume_controller.dart';
@@ -23,7 +24,6 @@ import 'package:video_player_app/core/developer_log.dart';
 import 'package:video_player_app/player/hud.dart';
 import 'package:video_player_app/core/insets.dart';
 import 'package:video_player_app/library/library.dart';
-import 'package:video_player_app/main.dart';
 import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/player/render_sheet.dart';
 import 'package:video_player_app/player/player_dock.dart';
@@ -839,7 +839,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     _rightHide?.cancel();
     _midHide?.cancel();
     final dockLink = widget.dock;
-    if (dockLink != null) {
+    if (dockLink != null && dockLink.onFull == _onDockFull) {
       dockLink.next = null;
       dockLink.prev = null;
       dockLink.detach = null;
@@ -2062,22 +2062,18 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       case 'cast':
         await _simple('Cast', 'Use Android wireless display / Cast from the system quick settings.');
       case 'delete':
-        // Delete only removes the library/history entry. Active playback must
-        // continue uninterrupted (no stop/pause/reset of the media session).
         final ok = await confirm(context, 'Delete this video?', item.title);
-        if (ok) {
-          final done = await library.deleteVideos([item]);
+        if (ok && mounted) {
+          final done = await deleteWithProgress(context, videos: [item]);
           if (!done && mounted) {
             showAllFilesFailed(context, 'Delete');
           } else if (mounted) {
             SlideSnackBar.show(
               context,
-              message: 'Deleted',
+              message: 'Deleted still playing from memory',
               behavior: SnackBarBehavior.floating,
             );
           }
-          // Do not touch PlaybackSession.keepAlive, do not stop the engine,
-          // and do not pop the player route — the user is still watching.
           widget.onChanged();
         }
       case 'bookmark':

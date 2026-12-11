@@ -141,6 +141,14 @@ class AndroidBridge {
     }
   }
 
+  static Future<bool> openFolderAccess(String path) async {
+    try {
+      return await _ch.invokeMethod<bool>('openFolderAccess', {'path': path}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> requestAllFilesAccess() async {
     try {
       await _ch.invokeMethod('requestAllFilesAccess');

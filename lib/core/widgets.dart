@@ -10,6 +10,7 @@ import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/about/about_info.dart';
 import 'package:video_player_app/native/android_bridge.dart';
 import 'package:video_player_app/core/insets.dart';
+import 'package:video_player_app/library/delete_progress.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/main.dart';
 import 'package:video_player_app/core/models.dart';
@@ -84,6 +85,23 @@ class _VideoThumbState extends State<VideoThumb> {
 void showAllFilesFailed(BuildContext context, String action) {
   if (!context.mounted) return;
   SlideSnackBar.show(context, message: 'Failed to $action. Make sure you have all file access Enabled', behavior: SnackBarBehavior.floating);
+}
+
+Future<void> showAccessFailed(BuildContext context, String action, String path) async {
+  final granted = await AndroidBridge.hasAllFilesAccess();
+  if (!context.mounted) return;
+  if (!granted) {
+    showAllFilesFailed(context, action);
+    return;
+  }
+  SlideSnackBar.show(
+    context,
+    message: 'There are no permissions to access the $path. If you think this file is not a system directory click here to allow access',
+    behavior: SnackBarBehavior.floating,
+    actionLabel: 'Allow',
+    onActionPressed: () => AndroidBridge.openFolderAccess(path),
+    duration: const Duration(seconds: 8),
+  );
 }
 
 class LibraryRefresh extends StatefulWidget {
@@ -517,13 +535,18 @@ Future<void> showItemsMenu(
               : (single ? title : 'This cannot be undone.');
           final ok = !appSettings.confirmDelete ||
               await confirm(context, single && folders.isEmpty && files.isEmpty ? 'Delete this video?' : 'Delete $what?', detail);
-          if (ok != true) return;
-          var done = true;
-          for (final path in [...folders, ...files]) {
-            if (!await library.deletePath(path)) done = false;
+          if (ok != true || !context.mounted) return;
+          final done = await deleteWithProgress(context, paths: [...folders, ...files], videos: direct);
+          if (!context.mounted) return;
+          if (!done) {
+            showAllFilesFailed(context, 'Delete');
+          } else {
+            SlideSnackBar.show(
+              context,
+              message: deletedMessage('Deleted $what', [...folders, ...files, ...direct.map((v) => v.path)]),
+              behavior: SnackBarBehavior.floating,
+            );
           }
-          if (direct.isNotEmpty && !await library.deleteVideos(direct)) done = false;
-          if (!done && context.mounted) showAllFilesFailed(context, 'Delete');
           onChanged();
         },
       ),

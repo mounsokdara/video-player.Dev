@@ -79,6 +79,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   final MiniSpring _se =
       MiniSpring(0, restDistance: 0.0008, restVelocity: 0.02);
   final PlayerDockLink _link = PlayerDockLink();
+  final GlobalKey _pageKey = GlobalKey();
   late final Widget _page;
   bool _wantFull = true;
   bool _closingOut = false;
@@ -171,11 +172,14 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     PlaybackSession.dockFull = true;
     PlaybackSession.dockExpand = _hookExpand;
     PlaybackSession.dockCloser = _hookClose;
-    _page = PlayerPage(
-      playlist: widget.request.playlist,
-      index: widget.request.index,
-      onChanged: () => widget.onChanged(),
-      dock: _link,
+    _page = KeyedSubtree(
+      key: _pageKey,
+      child: PlayerPage(
+        playlist: widget.request.playlist,
+        index: widget.request.index,
+        onChanged: () => widget.onChanged(),
+        dock: _link,
+      ),
     );
     // No mini player is showing, so a new video slides up from the bottom as
     // the full player.

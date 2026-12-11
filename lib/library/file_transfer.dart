@@ -25,6 +25,7 @@ class PasteProgress {
 
 class PasteResult {
   int failed = 0;
+  String? failedPath;
   bool cancelled = false;
   final List<String> completedSources = [];
   final List<(String, String)> moved = [];
@@ -181,6 +182,7 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
     final isDir = FileSystemEntity.isDirectorySync(src);
     if (!isDir && !File(src).existsSync()) {
       result.failed++;
+      result.failedPath ??= src;
       continue;
     }
     if (isDir && (p.equals(src, dir) || p.isWithin(src, dir))) {
@@ -236,6 +238,7 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       removePartial(dest);
       result.copiedFiles.removeWhere((c) => c.$2 == dest || p.isWithin(dest, c.$2));
       result.failed++;
+      result.failedPath ??= dir;
     }
   }
   result.cancelled = job.cancelled;

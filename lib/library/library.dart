@@ -120,14 +120,22 @@ class LibraryService {
   Future<bool> requireAllFilesForOperation() async {
     allFiles = await AndroidBridge.hasAllFilesAccess();
     if (allFiles) return true;
-    await AndroidBridge.requestAllFilesAccess();
+    await _askAllFiles();
     allFiles = await AndroidBridge.hasAllFilesAccess();
     return allFiles;
   }
 
   Future<void> ensureAllFiles() async {
     allFiles = await AndroidBridge.hasAllFilesAccess();
-    if (!allFiles) await AndroidBridge.requestAllFilesAccess();
+    if (!allFiles) await _askAllFiles();
+  }
+
+  Future<void> _askAllFiles() async {
+    if (await AndroidBridge.sdkInt() < 30) {
+      await Permission.storage.request();
+    } else {
+      await AndroidBridge.requestAllFilesAccess();
+    }
   }
 
   Future<void> scan() async {
@@ -556,6 +564,11 @@ class LibraryService {
     if (!isAppDataPath(path) && !await requireAllFilesForOperation()) return false;
     final ok = await AndroidBridge.deletePath(path);
     videos.removeWhere((v) => v.path == path || v.path.startsWith('$path/'));
+    final gone = [
+      for (final v in PlaybackSession.playlist)
+        if ((v.path == path || v.path.startsWith('$path/')) && !File(v.path).existsSync()) v.path,
+    ];
+    if (gone.isNotEmpty) PlaybackSession.markDeleted(gone);
     _rebuildFolders();
     return ok;
   }
