@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - { id: universal,            cpu: universal,  platforms: "android-arm,android-arm64,android-x64", abis: "arm64-v8a armeabi-v7a x86_64" }
@@ -73,6 +74,18 @@ jobs:
                   google()
                   mavenCentral()
                   maven { url = uri("https://plugins.gradle.org/m2/") }
+              }
+          }
+          allprojects {
+              buildscript.repositories {
+                  google()
+                  mavenCentral()
+                  maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
+              }
+              repositories {
+                  google()
+                  mavenCentral()
+                  maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
               }
           }
           KTS
@@ -137,11 +150,9 @@ jobs:
             if [ "$code" -eq 0 ]; then
               break
             fi
-            if grep -q "org.gradle.kotlin.kotlin-dsl" /tmp/build.log || grep -q "was not found in any of the following sources" /tmp/build.log; then
-              echo "Transient Gradle plugin resolve failure; clearing caches and retrying"
-              rm -rf ~/.gradle/caches/modules-2/files-2.1/org.gradle.kotlin 2>/dev/null || true
-              rm -rf ~/.gradle/caches/journal-1 2>/dev/null || true
-              sleep $((attempt * 15))
+            if grep -qE "org.gradle.kotlin.kotlin-dsl|was not found in any of the following sources|Too Many Requests|status code 429|Could not GET|Could not resolve io.flutter" /tmp/build.log; then
+              echo "Transient network/rate-limit failure; waiting then retrying"
+              sleep $((attempt * 45))
               continue
             fi
             break
@@ -250,6 +261,18 @@ jobs:
                   google()
                   mavenCentral()
                   maven { url = uri("https://plugins.gradle.org/m2/") }
+              }
+          }
+          allprojects {
+              buildscript.repositories {
+                  google()
+                  mavenCentral()
+                  maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
+              }
+              repositories {
+                  google()
+                  mavenCentral()
+                  maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
               }
           }
           KTS
