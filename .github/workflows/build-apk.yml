@@ -55,15 +55,24 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
-      - name: Resolve Gradle plugins from Maven Central first
+      - name: Resolve Gradle plugins (portal first)
         run: |
           mkdir -p ~/.gradle/init.d
           cat > ~/.gradle/init.d/repos.init.gradle.kts <<'KTS'
           beforeSettings {
               pluginManagement.repositories {
-                  mavenCentral()
-                  google()
                   gradlePluginPortal()
+                  google()
+                  mavenCentral()
+                  maven { url = uri("https://plugins.gradle.org/m2/") }
+              }
+          }
+          settingsEvaluated {
+              pluginManagement.repositories {
+                  gradlePluginPortal()
+                  google()
+                  mavenCentral()
+                  maven { url = uri("https://plugins.gradle.org/m2/") }
               }
           }
           KTS
@@ -119,8 +128,24 @@ jobs:
         run: |
           set +e
           VER=$(cut -d+ -f1 version.txt | tr -d '[:space:]')
-          flutter build apk --release --flavor github --target-platform "${{ matrix.platforms }}" --dart-define=APP_VERSION="$VER" --dart-define=APP_CPU="${{ matrix.cpu }}" --dart-define=APP_BUILD="$(cut -d+ -f2 version.txt | tr -d '[:space:]')" 2>&1 | tee /tmp/build.log
-          code=${PIPESTATUS[0]}
+          CMD=(flutter build apk --release --flavor github --target-platform "${{ matrix.platforms }}" --dart-define=APP_VERSION="$VER" --dart-define=APP_CPU="${{ matrix.cpu }}" --dart-define=APP_BUILD="$(cut -d+ -f2 version.txt | tr -d '[:space:]')")
+          code=1
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt"
+            "${CMD[@]}" 2>&1 | tee /tmp/build.log
+            code=${PIPESTATUS[0]}
+            if [ "$code" -eq 0 ]; then
+              break
+            fi
+            if grep -q "org.gradle.kotlin.kotlin-dsl" /tmp/build.log || grep -q "was not found in any of the following sources" /tmp/build.log; then
+              echo "Transient Gradle plugin resolve failure; clearing caches and retrying"
+              rm -rf ~/.gradle/caches/modules-2/files-2.1/org.gradle.kotlin 2>/dev/null || true
+              rm -rf ~/.gradle/caches/journal-1 2>/dev/null || true
+              sleep $((attempt * 15))
+              continue
+            fi
+            break
+          done
           if [ "$code" -ne 0 ]; then
             grep -n -E "^e: |error:|FAILURE|What went wrong|Execution failed|AAPT|not found|Unresolved|Could not|not supported" /tmp/build.log | head -15 | while IFS= read -r l; do echo "::error::${l:0:480}"; done
           fi
@@ -207,15 +232,24 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Resolve Gradle plugins from Maven Central first
+      - name: Resolve Gradle plugins (portal first)
         run: |
           mkdir -p ~/.gradle/init.d
           cat > ~/.gradle/init.d/repos.init.gradle.kts <<'KTS'
           beforeSettings {
               pluginManagement.repositories {
-                  mavenCentral()
-                  google()
                   gradlePluginPortal()
+                  google()
+                  mavenCentral()
+                  maven { url = uri("https://plugins.gradle.org/m2/") }
+              }
+          }
+          settingsEvaluated {
+              pluginManagement.repositories {
+                  gradlePluginPortal()
+                  google()
+                  mavenCentral()
+                  maven { url = uri("https://plugins.gradle.org/m2/") }
               }
           }
           KTS
