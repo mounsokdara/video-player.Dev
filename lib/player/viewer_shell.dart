@@ -67,7 +67,7 @@ class _ViewerShellState extends State<ViewerShell> {
   Future<void> _openPath(String path, {String? displayName}) async {
     if (!looksLikeVideo(path)) {
       if (mounted) {
-        SlideSnackBar.show(context, message: 'That file is not a playable video', behavior: SnackBarBehavior.floating);
+        SlideSnackBar.show(context, message: 'Unable to play video cuz your file is an unsupported format bro', behavior: SnackBarBehavior.floating);
       }
       await _exit();
       return;

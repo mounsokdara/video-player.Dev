@@ -568,6 +568,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
         final missing = PlaybackSession.isMissingOpenError(e) || PlaybackSession.isMissingSource(item.path);
         if (missing) {
           PlaybackSession.markDeleted([item.path]);
+        } else {
+          SlideSnackBar.show(context, message: 'Unable to play video cuz your file is an unsupported format bro', behavior: SnackBarBehavior.floating);
         }
         _openFails++;
         if (_openFails < list.length && appSettings.playMode != PlayMode.noAutoplay) {
