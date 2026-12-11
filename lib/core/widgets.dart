@@ -14,6 +14,7 @@ import 'package:video_player_app/library/delete_progress.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/main.dart';
 import 'package:video_player_app/core/models.dart';
+import 'package:video_player_app/playback/session.dart';
 
 class VideoThumb extends StatefulWidget {
   const VideoThumb({super.key, required this.item, this.radius = 12});
@@ -415,6 +416,26 @@ Future<void> showItemsMenu(
           onDone?.call();
         },
       ),
+      if (hasVideos && (PlaybackSession.item != null || PlaybackSession.playlist.isNotEmpty))
+        ListTile(
+          leading: const Icon(Icons.playlist_add),
+          title: const Text('Add to current playlist'),
+          onTap: () {
+            Navigator.pop(ctx);
+            if (!hasVideos) return noVideos();
+            final before = PlaybackSession.playlist.length;
+            PlaybackSession.appendToPlaylist(all);
+            final n = PlaybackSession.playlist.length - before;
+            if (context.mounted) {
+              SlideSnackBar.show(
+                context,
+                message: n > 0 ? 'Added $n to playlist' : 'Already in playlist',
+                behavior: SnackBarBehavior.floating,
+              );
+            }
+            onChanged();
+          },
+        ),
       ListTile(
         leading: const Icon(Icons.drive_file_rename_outline),
         title: const Text('Rename'),

@@ -454,6 +454,14 @@ class PlaybackSession {
         s.contains('read-only file system');
   }
 
+  static void appendToPlaylist(Iterable<VideoItem> items) {
+    final seen = {for (final v in playlist) v.path};
+    final add = [for (final v in items) if (v.path.isNotEmpty && seen.add(v.path)) v];
+    if (add.isEmpty) return;
+    playlist = [...playlist, ...add];
+    onMutated?.call();
+  }
+
   static void markDeleted(Iterable<String> paths) {
     for (final path in paths) {
       if (path.isEmpty) continue;

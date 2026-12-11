@@ -28,14 +28,6 @@ extension PlayerSheets on _PlayerPageState {
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Add to playlist',
-                          onPressed: () async {
-                            Navigator.pop(ctx);
-                            await _addToCurrentPlaylist();
-                          },
-                          icon: Icon(Icons.playlist_add, color: scheme.primary),
-                        ),
                         PopupMenuButton<PlayMode>(
                           tooltip: 'Play mode',
                           onSelected: (m) {
@@ -71,6 +63,7 @@ extension PlayerSheets on _PlayerPageState {
                         : ReorderableListView.builder(
                             padding: const EdgeInsets.only(bottom: 24),
                             itemCount: items.length,
+                            proxyDecorator: reorderProxyDecorator,
                             onReorder: (oldIndex, newIndex) {
                               _reorderQueue(oldIndex, newIndex);
                               setLocal(() {});
@@ -96,10 +89,7 @@ extension PlayerSheets on _PlayerPageState {
                                   leading: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      ReorderableDragStartListener(
-                                        index: i,
-                                        child: Icon(Icons.drag_handle, color: scheme.onSurfaceVariant),
-                                      ),
+                                      reorderDragHandle(i, color: scheme.onSurfaceVariant),
                                       const SizedBox(width: 8),
                                       SizedBox(
                                         width: 64,

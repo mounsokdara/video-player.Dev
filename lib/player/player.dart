@@ -35,6 +35,7 @@ import 'package:video_player_app/settings/settings.dart';
 import 'package:video_player_app/settings/settings_ui.dart';
 import 'package:video_player_app/playback/session.dart';
 import 'package:video_player_app/core/widgets.dart';
+import 'package:video_player_app/core/reorder.dart';
 
 part 'player_gestures.dart';
 part 'player_sheets.dart';
@@ -1188,6 +1189,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                     ),
                     itemCount: list.length,
                     onReorder: _reorderQueue,
+                    proxyDecorator: reorderProxyDecorator,
                   ),
                 ),
               ],
@@ -1634,108 +1636,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     );
   }
 
-  Future<void> _addToCurrentPlaylist() async {
-    if (!mounted) return;
-    final existing = {for (final v in list) v.path};
-    final candidates = [
-      for (final v in library.videos)
-        if (!existing.contains(v.path)) v,
-    ];
-    if (candidates.isEmpty) {
-      if (mounted) {
-        SlideSnackBar.show(context, message: 'No more videos to add', behavior: SnackBarBehavior.floating);
-      }
-      return;
-    }
-    final selected = await showModalBottomSheet<List<VideoItem>>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (ctx) {
-        final chosen = <String>{};
-        return StatefulBuilder(
-          builder: (ctx, setLocal) {
-            final h = MediaQuery.sizeOf(ctx).height * 0.72;
-            return SizedBox(
-              height: h,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Text('Add to playlist', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                        ),
-                        TextButton(
-                          onPressed: chosen.isEmpty
-                              ? null
-                              : () {
-                                  final out = [
-                                    for (final v in candidates)
-                                      if (chosen.contains(v.path)) v,
-                                  ];
-                                  Navigator.pop(ctx, out);
-                                },
-                          child: Text('Add (${chosen.length})'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: candidates.length,
-                      itemBuilder: (_, i) {
-                        final v = candidates[i];
-                        final on = chosen.contains(v.path);
-                        return CheckboxListTile(
-                          value: on,
-                          secondary: SizedBox(width: 56, height: 36, child: VideoThumb(item: v, radius: 6)),
-                          title: Text(v.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          subtitle: Text('${formatDuration(v.duration)}  ·  ${formatBytes(v.size)}'),
-                          onChanged: (vOn) {
-                            setLocal(() {
-                              if (vOn == true) {
-                                chosen.add(v.path);
-                              } else {
-                                chosen.remove(v.path);
-                              }
-                            });
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-    if (selected == null || selected.isEmpty || !mounted) return;
-    final keep = item.path;
-    _commitQueue([...list, ...selected], keepPath: keep);
-    SlideSnackBar.show(context, message: 'Added ${selected.length}', behavior: SnackBarBehavior.floating);
-  }
-
   Widget _watchUpNextHeader() {
     final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         const Expanded(child: Text('Up next', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
-        IconButton(
-          tooltip: 'Add to playlist',
-          onPressed: () => unawaited(_addToCurrentPlaylist()),
-          icon: Icon(Icons.playlist_add, color: scheme.primary),
-        ),
-        IconButton(
-          tooltip: 'Playlist',
-          onPressed: () => unawaited(_playlist()),
-          icon: Icon(Icons.queue_music, color: scheme.primary),
-        ),
         PopupMenuButton<PlayMode>(
           tooltip: 'Order',
           onSelected: (m) {
@@ -1776,13 +1681,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          ReorderableDragStartListener(
-            index: i,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Icon(Icons.drag_handle, color: scheme.onSurfaceVariant),
-            ),
-          ),
+          reorderDragHandle(i, color: scheme.onSurfaceVariant),
           Expanded(
             child: InkWell(
               onTap: gone

@@ -1,3 +1,4 @@
+import 'package:video_player_app/core/reorder.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -1174,6 +1175,7 @@ class _QuickActionsEditorState extends State<QuickActionsEditor> {
       body: ReorderableListView.builder(
         padding: EdgeInsets.only(left: pad.left, right: pad.right, bottom: pad.bottom + 24),
         itemCount: order.length,
+        proxyDecorator: reorderProxyDecorator,
         onReorder: (oldIndex, newIndex) async {
           setState(() {
             if (newIndex > oldIndex) newIndex -= 1;
@@ -1188,7 +1190,7 @@ class _QuickActionsEditorState extends State<QuickActionsEditor> {
             key: ValueKey(id),
             value: enabled.contains(id),
             title: Text(AppSettings.allQuickActions[id] ?? id),
-            secondary: const Icon(Icons.drag_handle),
+            secondary: reorderDragHandle(i),
             onChanged: (v) async {
               setState(() {
                 if (v == true) {

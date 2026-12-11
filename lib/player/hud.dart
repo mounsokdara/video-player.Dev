@@ -1,3 +1,4 @@
+import 'package:video_player_app/core/reorder.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -465,6 +466,7 @@ class _TitleBarEditorState extends State<TitleBarEditor> {
     return Scaffold(
       appBar: AppBar(leading: standaloneBack(context), title: const Text('Title bar buttons')),
       body: ReorderableListView.builder(
+        proxyDecorator: reorderProxyDecorator,
         padding: EdgeInsets.only(bottom: pad.bottom + 24),
         itemCount: order.length,
         onReorder: (oldIndex, newIndex) async {
@@ -481,7 +483,7 @@ class _TitleBarEditorState extends State<TitleBarEditor> {
             key: ValueKey(id),
             value: enabled.contains(id),
             title: Text(catalog[id] ?? id),
-            secondary: const Icon(Icons.drag_handle),
+            secondary: reorderDragHandle(i),
             onChanged: (v) async {
               setState(() {
                 if (v == true) {
