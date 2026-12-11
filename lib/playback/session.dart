@@ -480,6 +480,7 @@ class PlaybackSession {
   }
 
   static void _dropDeletedExcept(String? keepPath) {
+    final before = playlist.length;
     playlist = [
       for (final v in playlist)
         if (v.path == keepPath || !deletedPaths.contains(v.path)) v,
@@ -493,6 +494,22 @@ class PlaybackSession {
     } else if (index >= playlist.length) {
       index = playlist.isEmpty ? 0 : playlist.length - 1;
     }
+    if (playlist.length != before) onMutated?.call();
+  }
+
+  /// Drop every deleted row except [keepPath] (the video now playing).
+  static void pruneDeleted({String? keepPath}) {
+    final keep = keepPath ?? item?.path;
+    for (final v in List<VideoItem>.from(playlist)) {
+      if (v.path == keep) continue;
+      if (deletedPaths.contains(v.path)) continue;
+      try {
+        if (!File(v.path).existsSync()) deletedPaths.add(v.path);
+      } catch (_) {
+        deletedPaths.add(v.path);
+      }
+    }
+    _dropDeletedExcept(keep);
   }
 
   static Future<void> skip(int delta, {bool fromEnd = false, bool fromError = false}) async {
@@ -576,9 +593,7 @@ class PlaybackSession {
       _listen();
       await engine.play();
       _endedLatch = false;
-      if (leaving != null && deletedPaths.contains(leaving) && leaving != next.path) {
-        _dropDeletedExcept(next.path);
-      }
+      pruneDeleted(keepPath: next.path);
       onMutated?.call();
       await AndroidBridge.preparePreview(next.path);
       await applyOutput(engine, next);

@@ -477,17 +477,25 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   double _lastSavedProgress = -1;
   String? _lastSavedPath;
 
-  void _syncPlaylistFromSession() {
-    final s = PlaybackSession.playlist;
-    if (s.isEmpty) return;
-    final path = PlaybackSession.item?.path;
+  void _syncPlaylistFromSession({String? keepPath}) {
+    final keep = keepPath ?? PlaybackSession.item?.path;
+    final s = PlaybackSession.playlist.isNotEmpty
+        ? PlaybackSession.playlist
+        : List<VideoItem>.from(_queue);
     _queue = [
       for (final v in s)
-        if (v.path == path || !PlaybackSession.isDeleted(v.path)) v,
+        if (v.path == keep || !PlaybackSession.isDeleted(v.path)) v,
     ];
-    if (_queue.isEmpty) _queue = List<VideoItem>.from(s);
-    if (path != null) {
-      final i = _queue.indexWhere((v) => v.path == path);
+    if (_queue.isEmpty && keep != null) {
+      for (final v in s) {
+        if (v.path == keep) {
+          _queue = [v];
+          break;
+        }
+      }
+    }
+    if (keep != null) {
+      final i = _queue.indexWhere((v) => v.path == keep);
       if (i >= 0) index = i;
     }
     if (index >= _queue.length) {
@@ -496,7 +504,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     if (mounted) setState(() {});
   }
 
-  Future<void> _openCurrent() async {
+  Future<void> _openCurrent  Future<void> _openCurrent() async {
     final gen = ++_playerGen;
     ready = false;
     _endedLatch = false;
@@ -570,8 +578,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
         if (PlaybackSession.isDeleted(leaving) || PlaybackSession.isMissingSource(leaving)) {
           PlaybackSession.markDeleted([leaving]);
         }
+        PlaybackSession.pruneDeleted(keepPath: item.path);
       }
-      _syncPlaylistFromSession();
+      _syncPlaylistFromSession(keepPath: item.path);
       _openFails = 0;
       _endedLatch = false;
       _openedAt = DateTime.now();
@@ -1613,14 +1622,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
           ? null
           : () {
               if (i == index) return;
-              final leaving = item.path;
               index = i;
-              if (PlaybackSession.isDeleted(leaving)) {
-                PlaybackSession.markDeleted([leaving]);
-                _syncPlaylistFromSession();
-                final ni = list.indexWhere((x) => x.path == v.path);
-                if (ni >= 0) index = ni;
-              }
               unawaited(_openCurrent());
             },
       child: Padding(
@@ -2114,6 +2116,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
           if (!done && mounted) {
             showAllFilesFailed(context, 'Delete');
           } else if (mounted) {
+            PlaybackSession.markDeleted([item.path]);
+            _syncPlaylistFromSession(keepPath: item.path);
             SlideSnackBar.show(
               context,
               message: 'Deleted',
