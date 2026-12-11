@@ -483,6 +483,31 @@ class PlaybackSession {
     onMutated?.call();
   }
 
+  static List<MapEntry<int, VideoItem>> removedSince(List<VideoItem> before) {
+    final now = {for (final v in playlist) v.path};
+    return [
+      for (var i = 0; i < before.length; i++)
+        if (!now.contains(before[i].path)) MapEntry(i, before[i]),
+    ];
+  }
+
+  static void restoreToPlaylist(List<MapEntry<int, VideoItem>> entries) {
+    if (entries.isEmpty) return;
+    final keepPlaying = item?.path;
+    final next = List<VideoItem>.from(playlist);
+    final seen = {for (final v in next) v.path};
+    for (final e in entries) {
+      if (!seen.add(e.value.path)) continue;
+      next.insert(e.key.clamp(0, next.length), e.value);
+    }
+    playlist = next;
+    if (keepPlaying != null) {
+      final i = playlist.indexWhere((v) => v.path == keepPlaying);
+      if (i >= 0) index = i;
+    }
+    onMutated?.call();
+  }
+
   static void markDeleted(Iterable<String> paths) {
     for (final path in paths) {
       if (path.isEmpty) continue;

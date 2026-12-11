@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:video_player_app/core/insets.dart';
+import 'package:video_player_app/playback/session.dart';
 
 class SnackColors {
   const SnackColors(this.container, this.content, this.action);
@@ -89,11 +90,12 @@ EdgeInsets _hostInsets(BuildContext context, {bool topToo = false}) {
   final Size screen = MediaQuery.sizeOf(context);
   final Offset topLeft = box.localToGlobal(Offset.zero);
   final Offset bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero));
+  final double covered = 1 - PlaybackSession.dockProgress.value.clamp(0.0, 1.0).toDouble();
   return EdgeInsets.fromLTRB(
-    math.max(0, topLeft.dx),
+    math.max(0, topLeft.dx) * covered,
     topToo ? math.max(0, topLeft.dy) : 0,
     math.max(0, screen.width - bottomRight.dx),
-    math.max(0, screen.height - bottomRight.dy),
+    math.max(0, screen.height - bottomRight.dy) * covered,
   );
 }
 
@@ -150,8 +152,12 @@ class _SlideSnackBarHostState extends State<SlideSnackBarHost> {
         final Widget? current = _current;
         if (current == null) return const SizedBox.shrink();
         return Positioned.fill(
-          child: Padding(
-            padding: _hostInsets(ctx, topToo: true),
+          child: ValueListenableBuilder<double>(
+            valueListenable: PlaybackSession.dockProgress,
+            builder: (BuildContext context, double _, Widget? child) => Padding(
+              padding: _hostInsets(context, topToo: true),
+              child: child,
+            ),
             child: Stack(clipBehavior: Clip.none, children: <Widget>[current]),
           ),
         );
@@ -364,10 +370,6 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
     );
 
     final bool inHost = context.findAncestorStateOfType<_SlideSnackBarHostState>() != null;
-    final double coveredBelow = inHost ? _hostInsets(context).bottom : widget.insets.bottom;
-    final double safeBottom = (SystemBars.bottomInset(context) - coveredBelow)
-        .clamp(0.0, double.infinity)
-        .toDouble();
 
     final Widget tappable = GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -402,12 +404,22 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
                   ),
                 );
               },
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: floating ? 16 : 0,
-                  right: floating ? 16 : 0,
-                  bottom: (floating ? 16 : 0) + safeBottom,
-                ),
+              child: ValueListenableBuilder<double>(
+                valueListenable: PlaybackSession.dockProgress,
+                builder: (BuildContext context, double _, Widget? child) {
+                  final double coveredBelow = inHost ? _hostInsets(context).bottom : widget.insets.bottom;
+                  final double safeBottom = (SystemBars.bottomInset(context) - coveredBelow)
+                      .clamp(0.0, double.infinity)
+                      .toDouble();
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      left: floating ? 16 : 0,
+                      right: floating ? 16 : 0,
+                      bottom: (floating ? 16 : 0) + safeBottom,
+                    ),
+                    child: child,
+                  );
+                },
                 child: floating
                     ? Align(
                         alignment: Alignment.bottomCenter,

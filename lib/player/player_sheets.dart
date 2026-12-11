@@ -4,6 +4,7 @@ extension PlayerSheets on _PlayerPageState {
   Future<void> _playlist() async {
     if (!mounted) return;
     final scheme = Theme.of(context).colorScheme;
+    var sheetOpen = true;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -82,7 +83,13 @@ extension PlayerSheets on _PlayerPageState {
                                   child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
                                 ),
                                 onDismissed: (_) {
-                                  _removeFromQueueAt(i);
+                                  _removeFromQueueAt(
+                                    i,
+                                    snackContext: ctx,
+                                    refresh: () {
+                                      if (sheetOpen) setLocal(() {});
+                                    },
+                                  );
                                   setLocal(() {});
                                 },
                                 child: ListTile(
@@ -147,6 +154,7 @@ extension PlayerSheets on _PlayerPageState {
         );
       },
     );
+    sheetOpen = false;
   }
 
   String _playModeLabel(PlayMode m) => switch (m) {

@@ -1593,7 +1593,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     if (mounted) setState(() {});
   }
 
-  void _removeFromQueueAt(int i) {
+  void _removeFromQueueAt(int i, {BuildContext? snackContext, VoidCallback? refresh}) {
     if (i < 0 || i >= list.length || list.length <= 1) return;
     final removed = list[i];
     final wasCurrent = i == index || removed.path == item.path;
@@ -1604,6 +1604,23 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     }
     _commitQueue(next, keepPath: keep);
     if (wasCurrent) unawaited(_openCurrent());
+    final host = snackContext ?? context;
+    if (!mounted || !host.mounted) return;
+    SlideSnackBar.show(
+      host,
+      message: 'Removed from playlist',
+      behavior: SnackBarBehavior.floating,
+      actionLabel: 'Undo',
+      duration: const Duration(seconds: 5),
+      onActionPressed: () {
+        if (!mounted) return;
+        final restored = List<VideoItem>.from(list);
+        if (restored.any((v) => v.path == removed.path)) return;
+        restored.insert(i.clamp(0, restored.length), removed);
+        _commitQueue(restored);
+        refresh?.call();
+      },
+    );
   }
 
   void _reorderQueue(int oldIndex, int newIndex) {

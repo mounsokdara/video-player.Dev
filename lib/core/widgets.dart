@@ -424,14 +424,23 @@ Future<void> showItemsMenu(
             onTap: () {
               Navigator.pop(ctx);
               final paths = [for (final v in all) v.path];
-              final before = PlaybackSession.playlist.length;
+              final snapshot = List<VideoItem>.from(PlaybackSession.playlist);
               PlaybackSession.removeFromPlaylist(paths);
-              final n = before - PlaybackSession.playlist.length;
+              final removed = PlaybackSession.removedSince(snapshot);
+              final n = removed.length;
               if (context.mounted) {
                 SlideSnackBar.show(
                   context,
                   message: n > 0 ? 'Removed $n from playlist' : 'Nothing to remove',
                   behavior: SnackBarBehavior.floating,
+                  actionLabel: n > 0 ? 'Undo' : null,
+                  duration: const Duration(seconds: 5),
+                  onActionPressed: n > 0
+                      ? () {
+                          PlaybackSession.restoreToPlaylist(removed);
+                          onChanged();
+                        }
+                      : null,
                 );
               }
               onChanged();
