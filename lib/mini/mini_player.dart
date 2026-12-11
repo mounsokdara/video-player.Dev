@@ -898,6 +898,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   /// Grow the mini card to the full player.
   void _expand() {
     if (_wantFull || _closingOut || _dismissed) return;
+    _unpark(now: true);
     _overlayOn = false;
     _wantFull = true;
     PlaybackSession.dockFull = true;
@@ -1077,7 +1078,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     );
   }
 
-  void _unpark() {
+  void _unpark({bool now = false}) {
     if (!_parked && _parkSide == 0) return;
     final side = _parkSide != 0 ? _parkSide : _sideFor(_rawPos);
     if (side == 0) return;
@@ -1093,6 +1094,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       _parkSide = 0;
     });
     _resumeIfNeeded();
+    if (now) {
+      _cancelFlight();
+      _w = targetW;
+      _pos = Offset(targetX, targetY);
+      _sx.snap(targetX);
+      _sy.snap(targetY);
+      _sw.snap(targetW);
+      return;
+    }
     _fly(
       to: Offset(targetX, targetY),
       w: targetW,

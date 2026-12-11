@@ -81,7 +81,7 @@ class SlideSnackBar {
   }
 }
 
-EdgeInsets _hostInsets(BuildContext context) {
+EdgeInsets _hostInsets(BuildContext context, {bool topToo = false}) {
   final _SlideSnackBarHostState? host = SlideSnackBar._host;
   if (host == null || !host.mounted) return EdgeInsets.zero;
   final RenderObject? box = host.context.findRenderObject();
@@ -91,7 +91,7 @@ EdgeInsets _hostInsets(BuildContext context) {
   final Offset bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero));
   return EdgeInsets.fromLTRB(
     math.max(0, topLeft.dx),
-    0,
+    topToo ? math.max(0, topLeft.dy) : 0,
     math.max(0, screen.width - bottomRight.dx),
     math.max(0, screen.height - bottomRight.dy),
   );
@@ -109,6 +109,7 @@ class SlideSnackBarHost extends StatefulWidget {
 class _SlideSnackBarHostState extends State<SlideSnackBarHost> {
   Widget? _current;
   Object? _token;
+  final OverlayPortalController _portal = OverlayPortalController();
 
   @override
   void initState() {
@@ -128,6 +129,7 @@ class _SlideSnackBarHostState extends State<SlideSnackBarHost> {
       _token = token;
       _current = build(ObjectKey(token), () => _clear(token));
     });
+    _portal.show();
   }
 
   void _clear([Object? token]) {
@@ -137,16 +139,24 @@ class _SlideSnackBarHostState extends State<SlideSnackBarHost> {
       _token = null;
       _current = null;
     });
+    _portal.hide();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: <Widget>[
-        Positioned.fill(child: widget.child),
-        if (_current != null) _current!,
-      ],
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: (BuildContext ctx) {
+        final Widget? current = _current;
+        if (current == null) return const SizedBox.shrink();
+        return Positioned.fill(
+          child: Padding(
+            padding: _hostInsets(ctx, topToo: true),
+            child: Stack(clipBehavior: Clip.none, children: <Widget>[current]),
+          ),
+        );
+      },
+      child: widget.child,
     );
   }
 }

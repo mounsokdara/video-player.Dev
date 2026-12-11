@@ -377,7 +377,7 @@ Future<void> showItemsMenu(
   final single = total == 1;
   final many = !single;
   final hasVideos = all.isNotEmpty;
-  void noVideos() => ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('No videos in the selection')));
+  void noVideos() => SlideSnackBar.show(context, message: 'No videos in the selection', behavior: SnackBarBehavior.floating);
   final size = all.fold<int>(0, (n, v) => n + v.size);
   final entryPaths = [...folders, ...files, ...direct.map((e) => e.path)];
   final firstPath = folders.isNotEmpty ? folders.first : (files.isNotEmpty ? files.first : direct.first.path);
@@ -425,7 +425,7 @@ Future<void> showItemsMenu(
         onTap: () async {
           Navigator.pop(ctx);
           if (!(allowRename && single)) {
-            ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Select one item to rename')));
+            SlideSnackBar.show(context, message: 'Select one item to rename', behavior: SnackBarBehavior.floating);
             return;
           }
           await Future<void>.delayed(const Duration(milliseconds: 160));
