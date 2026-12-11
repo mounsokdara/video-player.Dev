@@ -20,9 +20,6 @@ import 'package:video_player_app/player/player_dock.dart';
 import 'package:video_player_app/playback/session.dart';
 import 'package:video_player_app/settings/settings.dart';
 
-/// The player dock: ONE card that holds the ONE player. It sits as a small
-/// mini player and grows to full screen with a spring (and shrinks back),
-/// so the video frame is never duplicated or rebuilt.
 class MiniPlayerOverlay extends StatefulWidget {
   const MiniPlayerOverlay({
     super.key,
@@ -30,6 +27,8 @@ class MiniPlayerOverlay extends StatefulWidget {
     required this.bottomInset,
     this.leftInset = 0,
     this.rightInset = 0,
+    this.navClipBottom = 0,
+    this.navClipLeft = 0,
     required this.request,
     required this.onChanged,
     required this.onGone,
@@ -41,13 +40,13 @@ class MiniPlayerOverlay extends StatefulWidget {
   final double leftInset;
   final double rightInset;
 
-  /// What to play inside the card.
+  final double navClipBottom;
+  final double navClipLeft;
+
   final PlayerDockRequest request;
 
-  /// The player changed something the library list shows (progress, etc).
   final VoidCallback onChanged;
 
-  /// The card finished closing; the host removes the dock.
   final VoidCallback onGone;
 
   @override
@@ -61,23 +60,21 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   final GlobalKey _cardKey = GlobalKey();
 
-  // One physics engine drives position, size and scale together.
   late final Ticker _ticker;
   final MiniSpring _sx = MiniSpring(0);
   final MiniSpring _sy = MiniSpring(0);
   final MiniSpring _sw = MiniSpring(MiniGeom.defW);
   final MiniSpring _sl =
       MiniSpring(1.0, restDistance: 0.0006, restVelocity: 0.02);
-  // Open amount: 0 is the mini card, 1 is the full screen player.
   final MiniSpring _se =
       MiniSpring(0, restDistance: 0.0008, restVelocity: 0.02);
   final PlayerDockLink _link = PlayerDockLink();
+  final GlobalKey _pageKey = GlobalKey();
   late final Widget _page;
   bool _wantFull = true;
   bool _closingOut = false;
   bool _goneFired = false;
   bool _firstOpen = true;
-  // Slide up on open: 1 is fully below the screen, 0 is in place.
   final MiniSpring _ss =
       MiniSpring(1.0, restDistance: 0.0006, restVelocity: 0.01);
   VoidCallback? _hookExpand;
@@ -104,6 +101,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   final Map<int, Offset> _fingers = <int, Offset>{};
   final ValueNotifier<bool> _capture = ValueNotifier<bool>(false);
   bool _controlTouched = false;
+  bool _overlayOn = false;
+  Timer? _overlayTimer;
   bool _downOnControl = false;
   bool _dragArmed = true;
   Offset _gStartFocal = Offset.zero;
@@ -115,15 +114,16 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   Size? _lastScreen;
   Offset _lastFocal = Offset.zero;
-  // Docked bar drag: 0 none, 1 following up (opening), 2 following down (closing).
   int _dockMode = 0;
-  // Docked bar: 0 in place, 1 slid away (swipe down to close).
   final MiniSpring _sd = MiniSpring(0, restDistance: 0.004, restVelocity: 0.05);
   double _dockStartT = 0;
   double _dockAcc = 0;
   double _dockLastY = 0;
 
-  bool get _isDocked => appSettings.miniStyle == MiniPlayerStyle.docked;
+  bool get _isDocked => appSettings.miniStyle.isDockFamily;
+  bool get _isPill => appSettings.miniStyle == MiniPlayerStyle.pillDock;
+  MiniPlayerStyle get _style => appSettings.miniStyle;
+  double get _footer => MiniGeom.footerFor(_style, _se.value);
 
   double _startW = MiniGeom.defW;
   Offset _startPos = Offset.zero;
@@ -145,7 +145,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _hookExpand = _expand;
     _hookClose = () {
       if (_closingOut) {
-        // Already closing without a stop (mini player off): still end playback.
         if (!_link.closing) {
           _link.closing = true;
           _link.detach?.call();
@@ -158,14 +157,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     PlaybackSession.dockFull = true;
     PlaybackSession.dockExpand = _hookExpand;
     PlaybackSession.dockCloser = _hookClose;
-    _page = PlayerPage(
-      playlist: widget.request.playlist,
-      index: widget.request.index,
-      onChanged: () => widget.onChanged(),
-      dock: _link,
+    _page = KeyedSubtree(
+      key: _pageKey,
+      child: PlayerPage(
+        playlist: widget.request.playlist,
+        index: widget.request.index,
+        onChanged: () => widget.onChanged(),
+        dock: _link,
+      ),
     );
-    // No mini player is showing, so a new video slides up from the bottom as
-    // the full player.
     _se.snap(1.0);
     _sl.snap(1.0);
     _link.open.value = 1.0;
@@ -209,6 +209,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     }
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onGlobalPointer);
     _capture.dispose();
+    _overlayTimer?.cancel();
     _ticker.dispose();
     try {
       _ctrl?.removeListener(_onTick);
@@ -229,9 +230,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   void _onTick() {
     if (!mounted) return;
     if (_gestureActive || _arrowDragging || _flying) return;
-    // The full player rebuilds itself; the card only follows the mini state.
     if (_wantFull && !_closingOut && _se.value > 0.999) return;
-    final hi = MiniPhysics.maxWFor(_screen, _video);
+    final hi = MiniPhysics.maxWFor(_screen);
     if (_w > hi + 2) {
       setState(() {
         _w = hi;
@@ -252,9 +252,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         rightInset: widget.rightInset,
       );
 
-  Size get _video => MiniPhysics.videoSize();
-
-  double get _h => MiniPhysics.boxFor(_w, _video).height;
+  double get _h => MiniPhysics.boxFor(_w, footer: _footer).height;
 
   Offset get _rawPos =>
       _pos ?? MiniPhysics.defaultPos(_screen, _w, _h, _safe);
@@ -305,9 +303,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       leftInset: widget.leftInset,
       rightInset: widget.rightInset,
     );
-    final video = MiniPhysics.videoSize();
-    final newW = MiniPhysics.clampW(_w, newSize, video);
-    final newH = MiniPhysics.boxFor(newW, video).height;
+    final scaleX = oldSize.width > 0 ? newSize.width / oldSize.width : 1.0;
+    final scaleY = oldSize.height > 0 ? newSize.height / oldSize.height : 1.0;
+    final newW = MiniPhysics.clampW(_w * scaleX, newSize);
+    final newH = MiniPhysics.boxFor(newW, footer: _footer).height;
 
     if (_pos == null) {
       _w = newW;
@@ -316,14 +315,20 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     }
 
     final current = _pos!;
+    final scaled = Offset(current.dx * scaleX, current.dy * scaleY);
 
     if (_parked) {
       final side = _parkSide != 0
           ? _parkSide
-          : (current.dx + newW / 2 < newSize.width / 2 ? -1 : 1);
-      final targetX = side < 0 ? -newW : newSize.width;
+          : (scaled.dx + newW / 2 < newSize.width / 2 ? -1 : 1);
+      final clipL = widget.navClipLeft;
+      final targetX = side < 0 ? -newW + clipL : newSize.width;
       final maxY = math.max(safe.top, safe.bottom - newH);
-      final targetY = current.dy.clamp(safe.top, maxY).toDouble();
+      var targetY = scaled.dy.clamp(safe.top, maxY).toDouble();
+      final ah = MiniGeom.arrowH;
+      final lo = safe.top + ah / 2 - newH / 2;
+      final hi = safe.bottom - ah / 2 - newH / 2;
+      if (hi >= lo) targetY = targetY.clamp(lo, hi).toDouble();
       _w = newW;
       _parked = true;
       _parkSide = side;
@@ -333,8 +338,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
     final maxX = math.max(safe.left, safe.right - newW);
     final maxY = math.max(safe.top, safe.bottom - newH);
-    final x = current.dx.clamp(safe.left, maxX).toDouble();
-    final y = current.dy.clamp(safe.top, maxY).toDouble();
+    final x = scaled.dx.clamp(safe.left, maxX).toDouble();
+    final y = scaled.dy.clamp(safe.top, maxY).toDouble();
 
     _w = newW;
     _pos = Offset(x, y);
@@ -386,7 +391,43 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (mounted) setState(() {});
   }
 
+  Future<void> _seekBy(Duration d) async {
+    final c = PlaybackSession.controller;
+    if (c == null) return;
+    try {
+      final next = c.value.position + d;
+      final end = c.value.duration;
+      final clamped = next < Duration.zero
+          ? Duration.zero
+          : (end > Duration.zero && next > end ? end : next);
+      await c.seekTo(clamped);
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
+
   void _markControlDown() => _controlTouched = true;
+
+  void _toggleOverlay() {
+    setState(() => _overlayOn = !_overlayOn);
+    _armOverlayTimer();
+  }
+
+  void _armOverlayTimer() {
+    _overlayTimer?.cancel();
+    if (!_overlayOn) return;
+    _overlayTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || !_overlayOn) return;
+      var playing = false;
+      try {
+        playing = PlaybackSession.controller?.value.isPlaying ?? false;
+      } catch (_) {}
+      if (playing) {
+        setState(() => _overlayOn = false);
+      } else {
+        _armOverlayTimer();
+      }
+    });
+  }
 
   Offset get _focal {
     var sum = Offset.zero;
@@ -420,6 +461,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final control = _controlTouched;
     _controlTouched = false;
     if (_dismissed) return;
+    if (_isPill && _fingers.isEmpty && (_closingOut || _ticker.isActive)) return;
     _fingers[e.pointer] = e.position;
     if (_fingers.length == 1) {
       _cancelFlight();
@@ -467,10 +509,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (!_multi) _vel.addPosition(e.timeStamp, focal);
     _lastFocal = focal;
     if (_isDocked) {
-      // Drag up: widen, then rise, the edge following the finger. Drag down
-      // from the bar: slide it away. Same numbers as the docked mock-up.
       if ((focal - _gStartFocal).distance > _slop) _moved = true;
       if (_multi) return;
+      if (_isPill) return;
       final m = _dm();
       final dy = focal.dy - _dockLastY;
       _dockLastY = focal.dy;
@@ -502,7 +543,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     var targetW = _startW;
     if (_fingers.length >= 2) {
       _moved = true;
-      // Free resize with no resistance; release springs back. 48 only keeps the layout drawable.
       targetW = math.max(_startW * (_span / _baseSpan), 48.0);
     }
     if (_multi) _wVel.addPosition(e.timeStamp, Offset(targetW, 0));
@@ -525,7 +565,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     var release = Offset.zero;
     var widthRelease = 0.0;
     if (e is PointerUpEvent) {
-      // A pause before lifting means the user stopped: no fling.
       final idleMs = (e.timeStamp - _lastMoveStamp).inMilliseconds;
       if (idleMs <= MiniGeom.flingIdleMs) {
         if (_multi) {
@@ -561,6 +600,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         _dockSettle(true);
         return;
       }
+      if (_style == MiniPlayerStyle.tapOverlay && !_parked) {
+        _toggleOverlay();
+        return;
+      }
       if (_parked) {
         _unpark();
       } else {
@@ -575,8 +618,18 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _settle(release, widthRelease);
   }
 
-  /// Docked bar: swipe up opens the player, swipe down closes it.
   void _dockedRelease(Offset rel) {
+    if (_isPill) {
+      final d = _lastFocal - _gStartFocal;
+      if (d.dy.abs() > d.dx.abs()) {
+        if (d.dy < 0) {
+          _dockSettle(true);
+        } else {
+          _beginClose(stop: true);
+        }
+      }
+      return;
+    }
     final v = rel.dy;
     final m = _dm();
     final mode = _dockMode;
@@ -612,10 +665,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         leftInset: widget.leftInset,
         rightInset: widget.rightInset,
         navBottom: widget.bottomInset,
+        pill: _isPill,
       );
 
-  /// Open amount to the player page and the navigation bar. In the docked
-  /// style the page only starts to show once the bar has risen.
   void _syncProgress() {
     final e = _se.value.clamp(0.0, 1.0).toDouble();
     final open = _isDocked ? _dm().yT(e) : e;
@@ -623,7 +675,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     PlaybackSession.dockProgress.value = (open * (1 - _ss.value.clamp(0.0, 1.0))).toDouble();
   }
 
-  /// Spring the docked bar to open or back to the bar from wherever it is.
   void _dockSettle(bool open) {
     if (_closingOut) return;
     _sd
@@ -698,8 +749,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _dragSide = 0;
     _settle();
   }
-
-  // ---- physics engine -------------------------------------------------
 
   void _startTicker() {
     if (!_ticker.isActive) {
@@ -813,19 +862,16 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     gone?.call();
   }
 
-  // ---- open / close (mini card <-> full screen) ------------------------
-
-  // Cleared a microtask later so every Back handler of this press still sees
-  // the player as open and only the player reacts.
   void _releaseFull() {
     Future<void>.microtask(() {
       if (!_wantFull) PlaybackSession.dockFull = false;
     });
   }
 
-  /// Grow the mini card to the full player.
   void _expand() {
     if (_wantFull || _closingOut || _dismissed) return;
+    _unpark(now: true);
+    _overlayOn = false;
     _wantFull = true;
     PlaybackSession.dockFull = true;
     _link.full = true;
@@ -846,8 +892,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     setState(() {});
   }
 
-  /// Shrink the full player back to the mini card (or close the card when
-  /// the in app mini player is switched off).
   void _minimize() {
     if (!_wantFull || _closingOut) return;
     if (!appSettings.inAppMiniplayer) {
@@ -873,9 +917,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     setState(() {});
   }
 
-  /// Close the card with a shrinking fade. With [stop] the playback ends too;
-  /// without it the player page hands the video to the background session
-  /// when it goes away, as before.
   void _beginClose({required bool stop}) {
     if (_closingOut) return;
     _closingOut = true;
@@ -899,7 +940,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       ..target = 0.0
       ..configure(stiffness: MiniGeom.closeK, zeta: MiniGeom.closeZ);
     if (slide && _se.value < 0.5) {
-      // Docked bar: slide down and fade, like a swipe away.
       _sd
         ..target = 1.0
         ..configure(stiffness: 420, zeta: 1.0);
@@ -914,10 +954,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     setState(() {});
   }
 
-  // ---- release / settle ----------------------------------------------
-
   Offset _project(Offset from, Offset velocity) {
-    // Where a flick would coast to under friction.
     final fx = FrictionSimulation(MiniGeom.flingDrag, from.dx, velocity.dx);
     final fy = FrictionSimulation(MiniGeom.flingDrag, from.dy, velocity.dy);
     return Offset(fx.finalX, fy.finalX);
@@ -926,10 +963,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   void _settle([Offset velocity = Offset.zero, double widthVelocity = 0]) {
     _liftTo(1.0, MiniGeom.dropK, MiniGeom.dropZ);
     final screen = _screen;
-    final video = _video;
-    final settledW = MiniPhysics.clampW(_w, screen, video);
+    final settledW = MiniPhysics.clampW(_w, screen);
     final fromPos = _rawPos;
-    final settledH = MiniPhysics.boxFor(settledW, video).height;
+    final settledH = MiniPhysics.boxFor(settledW, footer: _footer).height;
     final safe = _safe;
     final dismissThresholdY = screen.height - (settledH * 0.4);
     final fling = !_multi && velocity.distance > MiniGeom.flingMinV;
@@ -940,7 +976,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         probe.dy >= dismissThresholdY;
 
     if (!_multi && (fromPos.dy >= dismissThresholdY || flingDismiss)) {
-      // Swipe-down dismiss closes the mini player and stops playback via onClose.
       setState(() {
         _parked = false;
         _parkSide = 0;
@@ -963,9 +998,14 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (!_multi && overhang >= full) {
       final side = probe.dx < 0 ? -1 : 1;
       _pauseForPark();
-      final targetX = side < 0 ? -settledW : screen.width;
+      final clipL = widget.navClipLeft;
+      final targetX = side < 0 ? -settledW + clipL : screen.width;
       final maxY = math.max(safe.top, safe.bottom - settledH);
-      final targetY = probe.dy.clamp(safe.top, maxY).toDouble();
+      var targetY = probe.dy.clamp(safe.top, maxY).toDouble();
+      final ah = MiniGeom.arrowH;
+      final lo = safe.top + ah / 2 - settledH / 2;
+      final hi = safe.bottom - ah / 2 - settledH / 2;
+      if (hi >= lo) targetY = targetY.clamp(lo, hi).toDouble();
       setState(() {
         _parked = true;
         _parkSide = side;
@@ -980,7 +1020,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       return;
     }
 
-    final fromH = MiniPhysics.boxFor(_w, video).height;
+    final fromH = MiniPhysics.boxFor(_w, footer: _footer).height;
     final from = _multi
         ? fromPos + Offset((_w - settledW) / 2, (fromH - settledH) / 2)
         : fromPos;
@@ -992,7 +1032,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _fly(
       to: to,
       w: settledW,
-      // The soft, bouncy spring is kept for resizing; a drag snaps quickly.
       stiffness: MiniGeom.posK,
       zeta: MiniGeom.posZ,
       velocity: velocity,
@@ -1000,13 +1039,12 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     );
   }
 
-  void _unpark() {
+  void _unpark({bool now = false}) {
     if (!_parked && _parkSide == 0) return;
     final side = _parkSide != 0 ? _parkSide : _sideFor(_rawPos);
     if (side == 0) return;
-    final video = _video;
-    final targetW = MiniPhysics.clampW(_w, _screen, video);
-    final targetH = MiniPhysics.boxFor(targetW, video).height;
+    final targetW = MiniPhysics.clampW(_w, _screen);
+    final targetH = MiniPhysics.boxFor(targetW, footer: _footer).height;
     final safe = _safe;
     final targetX =
         side < 0 ? safe.left : math.max(safe.left, safe.right - targetW);
@@ -1017,6 +1055,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       _parkSide = 0;
     });
     _resumeIfNeeded();
+    if (now) {
+      _cancelFlight();
+      _w = targetW;
+      _pos = Offset(targetX, targetY);
+      _sx.snap(targetX);
+      _sy.snap(targetY);
+      _sw.snap(targetW);
+      return;
+    }
     _fly(
       to: Offset(targetX, targetY),
       w: targetW,
@@ -1034,6 +1081,17 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         _syncArea(area);
         return _buildOverlay(context);
       },
+    );
+  }
+
+  Widget _pillCircle(Widget icon) {
+    return MiniPressScale(
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x40FFFFFF)),
+        child: Center(child: icon),
+      ),
     );
   }
 
@@ -1055,8 +1113,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     );
   }
 
-  /// The docked bar: widens, then rises to the full player. One card, one
-  /// player, laid out from the same numbers as the mock-up.
   Widget _buildDocked(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final m = _dm();
@@ -1077,13 +1133,14 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final containerW = ui.lerpDouble(m.miniW, m.width, yT)!;
     final videoW = ui.lerpDouble(m.videoW0, containerW, xT)!;
     final videoHx = xT < 1 ? ui.lerpDouble(m.videoH0, m.shortH, xT)! : m.shortH;
-    final compactH = videoHx + 2.0 * (1 - xT);
-    final dockTop = m.height - m.navBottom - compactH + compactH * dismissT;
-    final top = yT > 0 ? ui.lerpDouble(m.height - m.navBottom - m.shortH, 0, yT)! : dockTop;
+    final compactH = videoHx + (_isPill ? 0.0 : 2.0 * (1 - xT));
+    final dockTop = m.height - m.navBottom - m.gap - compactH + (compactH + m.gap) * dismissT;
+    final top = yT > 0 ? ui.lerpDouble(m.height - m.navBottom - m.gap - m.shortH, 0, yT)! : dockTop;
+    final cardR = _isPill ? MiniGeom.pillH / 2 * (1 - yT) : 0.0;
     final left = ui.lerpDouble(m.leftInset + (m.areaW - m.miniW) / 2, 0, yT)!;
-    final cardH = yT > 0 ? math.max(m.height - top, 1.0) : compactH;
     final pageW = ui.lerpDouble(videoW, containerW, yT)!;
     final pageH = ui.lerpDouble(videoHx, m.height, yT)!;
+    final cardH = yT > 0 ? math.max(_isPill ? pageH : m.height - top, 1.0) : compactH;
     final settled = yT >= 0.999;
 
     final remaining = (containerW - videoW).clamp(0.0, containerW).toDouble();
@@ -1107,7 +1164,12 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       viewInsets: EdgeInsets.zero,
     );
 
-    return Stack(
+    final clipBottom = widget.navClipBottom * (1 - PlaybackSession.dockProgress.value.clamp(0.0, 1.0));
+    final clipLeft = widget.navClipLeft * (1 - e);
+
+    return ClipRect(
+      clipper: _BehindNavClip(left: clipLeft, bottom: clipBottom),
+      child: Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
@@ -1148,7 +1210,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                 behavior: HitTestBehavior.opaque,
                 onPointerDown: interactive
                     ? (ev) {
-                        // Only the video / bar strip drags the dock.
                         if (ev.localPosition.dy <= pageH) _onFingerDown(ev, onCard: true);
                       }
                     : null,
@@ -1157,15 +1218,18 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                   type: MaterialType.transparency,
                   child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: scheme.surface,
+                    color: _isPill ? Color.lerp(const Color(0xD9101014), scheme.surface, yT) : scheme.surface,
+                    borderRadius: BorderRadius.circular(cardR),
                     boxShadow: [
                       BoxShadow(
-                        color: Color.fromRGBO(0, 0, 0, 0.18 * (1 - yT)),
-                        blurRadius: 8 * (1 - yT),
-                        offset: const Offset(0, -1),
+                        color: Color.fromRGBO(0, 0, 0, (_isPill ? 0.35 : 0.18) * (1 - yT)),
+                        blurRadius: (_isPill ? 14 : 8) * (1 - yT),
+                        offset: Offset(0, _isPill ? 3 : -1),
                       ),
                     ],
                   ),
+                  child: ClipRRect(
+                  borderRadius: BorderRadius.circular(cardR),
                   child: Stack(
                     children: [
                       Positioned(
@@ -1176,10 +1240,65 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                         height: pageH,
                         child: MediaQuery(
                           data: pageMq,
-                          child: ColoredBox(color: const Color(0xFF05060A), child: _page),
+                          child: ColoredBox(color: _isPill ? Color.fromRGBO(5, 6, 10, 0.7 + 0.3 * yT) : const Color(0xFF05060A), child: RepaintBoundary(child: _page)),
                         ),
                       ),
-                      if (rowFade > 0.001 && remaining > 2) ...[
+                      if (rowFade > 0.001 && _isPill) ...[
+                        Positioned(
+                          key: const ValueKey('pill-scrim'),
+                          left: 0,
+                          top: 0,
+                          width: containerW,
+                          height: pageH,
+                          child: IgnorePointer(
+                            child: Opacity(
+                              opacity: rowFade,
+                              child: const DecoratedBox(decoration: miniPillScrim),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          key: const ValueKey('pill-title'),
+                          left: 20,
+                          top: 0,
+                          width: math.max(0.0, containerW - 20 - 100),
+                          height: pageH,
+                          child: IgnorePointer(
+                            child: Opacity(
+                              opacity: rowFade,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none)),
+                                  const SizedBox(height: 2),
+                                  Text(item?.folderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xB3FFFFFF), decoration: TextDecoration.none)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          key: const ValueKey('pill-play'),
+                          left: containerW - 12 - 40 - 6 - 40,
+                          top: (pageH - 40) / 2,
+                          child: _dockBtn(
+                            opacity: rowFade,
+                            onTap: () => unawaited(_togglePlay()),
+                            child: _pillCircle(Icon(playing ? Icons.pause : Icons.play_arrow, size: 22, color: Colors.white)),
+                          ),
+                        ),
+                        Positioned(
+                          key: const ValueKey('pill-close'),
+                          left: containerW - 12 - 40,
+                          top: (pageH - 40) / 2,
+                          child: _dockBtn(
+                            opacity: rowFade,
+                            onTap: () => _beginClose(stop: true),
+                            child: _pillCircle(const Icon(Icons.close, size: 20, color: Colors.white)),
+                          ),
+                        ),
+                      ] else if (rowFade > 0.001 && remaining > 2) ...[
                         Positioned(
                           key: const ValueKey('docked-title'),
                           left: videoW + 10,
@@ -1229,36 +1348,38 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                           ),
                         ),
                       ],
-                      if (xT < 1 && rowFade > 0.001)
+                      if ((xT < 1 || _isPill) && rowFade > 0.001)
                         Positioned(
                           key: const ValueKey('docked-progress'),
                           left: 0,
-                          top: pageH,
+                          top: cardH - 2,
                           width: containerW,
                           height: 2,
                           child: IgnorePointer(
                             child: Opacity(
-                              opacity: (1 - xT) * rowFade,
+                              opacity: (_isPill ? 1.0 : 1 - xT) * rowFade,
                               child: LinearProgressIndicator(
                                 value: progress,
                                 minHeight: 2,
                                 backgroundColor: Colors.white24,
-                                color: const Color(0xFF9E8CFF),
+                                color: scheme.primary,
                               ),
                             ),
                           ),
                         ),
-                      Positioned(
-                        key: const ValueKey('docked-hairline'),
-                        left: 0,
-                        right: 0,
-                        top: 0,
-                        height: 0.7,
-                        child: IgnorePointer(
-                          child: ColoredBox(color: Color.fromRGBO(127, 127, 127, (1 - yT) * 0.5)),
+                      if (!_isPill)
+                        Positioned(
+                          key: const ValueKey('docked-hairline'),
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          height: 0.7,
+                          child: IgnorePointer(
+                            child: ColoredBox(color: Color.fromRGBO(127, 127, 127, (1 - yT) * 0.5)),
+                          ),
                         ),
-                      ),
                     ],
+                  ),
                   ),
                 ),
                 ),
@@ -1267,6 +1388,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
           ),
         ),
       ],
+    ),
     );
   }
 
@@ -1298,7 +1420,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     } else {
       arrowLeft = 0;
     }
-    final arrowTop = pos.dy + h / 2 - MiniGeom.arrowH / 2;
+    final safeY = _safe;
+    final arrowTop = (pos.dy + h / 2 - MiniGeom.arrowH / 2)
+        .clamp(safeY.top, math.max(safeY.top, safeY.bottom - MiniGeom.arrowH))
+        .toDouble();
 
     var dismissProgress = 1.0;
     if (pos.dy > _screen.height - h) {
@@ -1323,21 +1448,14 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       }
     } catch (_) {}
 
-    // One card, one player. t is how far the card has grown (0 mini, 1 full).
     final t = _se.value.clamp(0.0, 1.0).toDouble();
-    const docked = false;
-    final dockTop = _screen.height - widget.bottomInset - MiniGeom.dockH;
-    final miniRect = docked
-        ? Rect.fromLTRB(widget.leftInset, dockTop, _screen.width - widget.rightInset, dockTop + MiniGeom.dockH)
-        : Rect.fromLTWH(pos.dx, pos.dy, _w, h);
+    final miniRect = Rect.fromLTWH(pos.dx, pos.dy, _w, h);
     final fullRect = Offset.zero & _screen;
     final rect = Rect.lerp(miniRect, fullRect, t)!;
-    final barH = docked ? 0.0 : MiniGeom.barH * (1 - t);
-    final radius = docked ? 0.0 : ui.lerpDouble(MiniGeom.cardRadius, 0, t)!;
-    final dockVidH = MiniGeom.dockH - 2;
-    final dockVidW = dockVidH * 16 / 9;
-    final pageW = docked ? ui.lerpDouble(dockVidW, rect.width, t)! : rect.width;
-    final pageH = docked ? ui.lerpDouble(dockVidH, rect.height, t)! : math.max(rect.height - barH, 1.0);
+    final barH = MiniGeom.footerFor(_style, t);
+    final radius = ui.lerpDouble(MiniGeom.cardRadius, 0, t)!;
+    final pageW = rect.width;
+    final pageH = math.max(rect.height - barH, 1.0);
     final settled = t >= 0.999;
     final mq = MediaQuery.of(context);
     final pageMq = mq.copyWith(
@@ -1351,11 +1469,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final appear = _firstOpen ? (t / 0.12).clamp(0.0, 1.0).toDouble() : 1.0;
     final closeFade = _closingOut ? (t * 2).clamp(0.0, 1.0).toDouble() : 1.0;
     final dragFade = ui.lerpDouble(dismissProgress, 1.0, t)!;
-    final dockFade = docked ? (1 - _sd.value / (MiniGeom.dockH * 2)).clamp(0.0, 1.0).toDouble() : 1.0;
-    final cardOpacity = _dismissed ? 0.0 : dragFade * appear * closeFade * dockFade;
+    final cardOpacity = _dismissed ? 0.0 : dragFade * appear * closeFade;
     final interactive = !_wantFull && !_closingOut && t < 0.01;
 
-    return Stack(
+    final clipBottom = widget.navClipBottom * (1 - PlaybackSession.dockProgress.value.clamp(0.0, 1.0));
+    final clipLeft = widget.navClipLeft * (1 - t);
+
+    return ClipRect(
+      clipper: _BehindNavClip(left: clipLeft, bottom: clipBottom),
+      child: Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
@@ -1375,7 +1497,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         Positioned(
           key: const ValueKey('mini-card'),
           left: rect.left,
-          top: rect.top + _ss.value * _screen.height + (docked ? _sd.value : 0.0),
+          top: rect.top + _ss.value * _screen.height + 0.0,
           width: rect.width,
           height: rect.height,
           child: Transform.scale(
@@ -1413,130 +1535,181 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                   data: pageMq,
                                   child: ColoredBox(
                                     color: const Color(0xFF05060A),
-                                    child: _page,
+                                    child: RepaintBoundary(child: _page),
                                   ),
                                 ),
                               ),
-                              if (docked && miniLayer > 0.001)
-                                Positioned(
-                                  key: const ValueKey('docked-row'),
-                                  left: dockVidW + 10,
-                                  right: 0,
-                                  top: 0,
-                                  height: MiniGeom.dockH,
-                                  child: IgnorePointer(
-                                    ignoring: !interactive,
-                                    child: Opacity(
-                                      opacity: miniLayer,
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface, decoration: TextDecoration.none)),
-                                                const SizedBox(height: 2),
-                                                Text(item?.folderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.7), decoration: TextDecoration.none)),
-                                              ],
-                                            ),
-                                          ),
-                                          Listener(
-                                            behavior: HitTestBehavior.translucent,
-                                            onPointerDown: (_) => _markControlDown(),
-                                            child: IconButton(
-                                              onPressed: () => unawaited(_togglePlay()),
-                                              icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                                            ),
-                                          ),
-                                          Listener(
-                                            behavior: HitTestBehavior.translucent,
-                                            onPointerDown: (_) => _markControlDown(),
-                                            child: IconButton(
-                                              onPressed: () => _beginClose(stop: true),
-                                              icon: const Icon(Icons.close),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (docked && miniLayer > 0.001)
-                                Positioned(
-                                  key: const ValueKey('docked-progress'),
-                                  left: 0,
-                                  right: 0,
-                                  bottom: 0,
-                                  height: 2,
-                                  child: IgnorePointer(
-                                    child: Opacity(
-                                      opacity: miniLayer,
-                                      child: LinearProgressIndicator(value: progress, minHeight: 2, backgroundColor: Colors.white24, color: const Color(0xFFFF0000)),
-                                    ),
-                                  ),
-                                ),
-                              if (!docked && miniLayer > 0.001)
+                              if (miniLayer > 0.001)
                                 Positioned(
                                   key: const ValueKey('mini-layer'),
                                   left: 0,
                                   right: 0,
                                   top: 0,
                                   bottom: barH,
-                                  child: IgnorePointer(
-                                    child: Opacity(
-                                      opacity: miniLayer,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          if (appSettings.liveCaption && item != null && _capPos != null)
-                                            Positioned(
-                                              key: const ValueKey('mini-live-caption'),
-                                              left: 6,
-                                              right: 6,
-                                              bottom: 8,
+                                  child: Opacity(
+                                    opacity: miniLayer,
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        if (appSettings.liveCaption && item != null && _capPos != null)
+                                          Positioned(
+                                            key: const ValueKey('mini-live-caption'),
+                                            left: 6,
+                                            right: 6,
+                                            bottom: 8,
+                                            child: IgnorePointer(
                                               child: LiveCaptionOverlay(
                                                 path: item.path,
                                                 position: _capPos!,
                                                 compact: true,
                                               ),
                                             ),
-                                          Align(
-                                            alignment: Alignment.bottomCenter,
-                                            child: SizedBox(
-                                              height: 3,
-                                              child: LinearProgressIndicator(
-                                                value: progress,
-                                                minHeight: 3,
-                                                backgroundColor: Colors.white24,
-                                                color: const Color(0xFF9E8CFF),
+                                          ),
+                                        Align(
+                                          alignment: Alignment.bottomCenter,
+                                          child: IgnorePointer(child: MiniProgressLine(value: progress)),
+                                        ),
+                                        if (_style == MiniPlayerStyle.tapOverlay)
+                                          Positioned.fill(
+                                            key: const ValueKey('tap-overlay'),
+                                            child: IgnorePointer(
+                                              ignoring: !_overlayOn || !interactive,
+                                              child: AnimatedOpacity(
+                                                opacity: _overlayOn ? 1.0 : 0.0,
+                                                duration: const Duration(milliseconds: 160),
+                                                child: ColoredBox(
+                                                  color: const Color(0x99000000),
+                                                  child: Stack(
+                                                    children: [
+                                                      Positioned(
+                                                        left: 4,
+                                                        top: 4,
+                                                        child: MiniRoundButton(
+                                                          icon: Icons.open_in_full_rounded,
+                                                          onDown: _markControlDown,
+                                                          onTap: () {
+                                                            _overlayOn = false;
+                                                            _expand();
+                                                          },
+                                                        ),
+                                                      ),
+                                                      Positioned(
+                                                        right: 4,
+                                                        top: 4,
+                                                        child: MiniRoundButton(
+                                                          icon: Icons.close_rounded,
+                                                          onDown: _markControlDown,
+                                                          onTap: () => _beginClose(stop: true),
+                                                        ),
+                                                      ),
+                                                      Center(
+                                                        child: Row(
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            MiniRoundButton(
+                                                              icon: Icons.replay_10_rounded,
+                                                              onDown: _markControlDown,
+                                                              onTap: () {
+                                                                unawaited(_seekBy(const Duration(seconds: -10)));
+                                                                _armOverlayTimer();
+                                                              },
+                                                            ),
+                                                            const SizedBox(width: 10),
+                                                            MiniRoundButton(
+                                                              icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                                              size: 40,
+                                                              iconSize: 26,
+                                                              onDown: _markControlDown,
+                                                              onTap: () {
+                                                                unawaited(_togglePlay());
+                                                                _armOverlayTimer();
+                                                              },
+                                                            ),
+                                                            const SizedBox(width: 10),
+                                                            MiniRoundButton(
+                                                              icon: Icons.forward_10_rounded,
+                                                              onDown: _markControlDown,
+                                                              onTap: () {
+                                                                unawaited(_seekBy(const Duration(seconds: 10)));
+                                                                _armOverlayTimer();
+                                                              },
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ],
-                                      ),
+                                        if (_style == MiniPlayerStyle.cornerCard)
+                                          Positioned(
+                                            left: 4,
+                                            top: 4,
+                                            child: IgnorePointer(
+                                              ignoring: !interactive,
+                                              child: MiniRoundButton(
+                                                icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                                onDown: _markControlDown,
+                                                onTap: () => unawaited(_togglePlay()),
+                                              ),
+                                            ),
+                                          ),
+                                        if (_style == MiniPlayerStyle.cornerCard ||
+                                            _style == MiniPlayerStyle.controlCard)
+                                          Positioned(
+                                            right: 4,
+                                            top: 4,
+                                            child: IgnorePointer(
+                                              ignoring: !interactive,
+                                              child: MiniRoundButton(
+                                                icon: Icons.close_rounded,
+                                                onDown: _markControlDown,
+                                                onTap: () => _beginClose(stop: true),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ),
-                              if (!docked && barLayer > 0.001)
+                              if (barLayer > 0.001 && _style.hasFooter)
                                 Positioned(
                                   key: const ValueKey('mini-bar'),
                                   left: 0,
                                   right: 0,
-                                  bottom: -MiniGeom.barH * t,
+                                  bottom: -barH * t,
                                   height: MiniGeom.barH,
                                   child: IgnorePointer(
                                     ignoring: !interactive,
                                     child: Opacity(
                                       opacity: barLayer,
-                                      child: MiniTransportBar(
-                                        title: item?.title ?? '',
-                                        playing: playing,
-                                        onPrev: () => unawaited(_link.prev?.call() ?? Future<void>.value()),
-                                        onPlay: () => unawaited(_togglePlay()),
-                                        onNext: () => unawaited(_link.next?.call() ?? Future<void>.value()),
-                                        onControlDown: _markControlDown,
-                                      ),
+                                      child: _style == MiniPlayerStyle.controlCard
+                                          ? MiniTransportBar(
+                                              playing: playing,
+                                              onBack: () => unawaited(_seekBy(const Duration(seconds: -10))),
+                                              onPlay: () => unawaited(_togglePlay()),
+                                              onForward: () => unawaited(_seekBy(const Duration(seconds: 10))),
+                                              onControlDown: _markControlDown,
+                                            )
+                                          : _style == MiniPlayerStyle.classicCard
+                                          ? MiniClassicBar(
+                                              title: item?.title ?? '',
+                                              playing: playing,
+                                              onPrev: () => unawaited(_link.prev?.call() ?? Future<void>.value()),
+                                              onPlay: () => unawaited(_togglePlay()),
+                                              onNext: () => unawaited(_link.next?.call() ?? Future<void>.value()),
+                                              onControlDown: _markControlDown,
+                                            )
+                                          : MiniTitleBar(
+                                              title: item?.title ?? '',
+                                              channel: item?.folderName ?? '',
+                                              playing: playing,
+                                              onPlay: () => unawaited(_togglePlay()),
+                                              onClose: () => _beginClose(stop: true),
+                                              onControlDown: _markControlDown,
+                                            ),
                                     ),
                                   ),
                                 ),
@@ -1565,7 +1738,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
             ),
           ),
         ),
-        if (showArrow && t < 0.01 && !docked)
+        if (showArrow && t < 0.01)
           Positioned(
             left: arrowLeft,
             top: arrowTop,
@@ -1625,6 +1798,20 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
             ),
           ),
       ],
+    ),
     );
   }
+}
+
+class _BehindNavClip extends CustomClipper<Rect> {
+  const _BehindNavClip({required this.left, required this.bottom});
+
+  final double left;
+  final double bottom;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(left, 0, size.width, math.max(0.0, size.height - bottom));
+
+  @override
+  bool shouldReclip(_BehindNavClip old) => old.left != left || old.bottom != bottom;
 }

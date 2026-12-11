@@ -52,6 +52,7 @@ open class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val REQ_PICK_TEXT = 7421
+    private val reqFolderAccess = 7422
     private var pendingTextPick: MethodChannel.Result? = null
     private var previewRetriever: MediaMetadataRetriever? = null
     private var previewBoundPath: String? = null
@@ -63,6 +64,19 @@ open class MainActivity : FlutterActivity() {
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == reqFolderAccess) {
+            val tree = data?.data
+            if (resultCode == Activity.RESULT_OK && tree != null) {
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        tree,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+                } catch (ignored: Exception) {
+                }
+            }
+            return
+        }
         if (requestCode != REQ_PICK_TEXT) {
             super.onActivityResult(requestCode, resultCode, data)
             return
@@ -99,13 +113,7 @@ open class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         systemBars = SystemBarController(this)
-        equalizer = EqualizerController(
-            this,
-            { flutterEngine },
-            mainHandler,
-            { NativeCrashLog.breadcrumb(this, it) },
-            { NativeCrashLog.write(this, it) }
-        )
+        equalizer = EqualizerController(this) { flutterEngine }
         audioFocus = AudioFocusController(
             this,
             mainHandler,
@@ -197,21 +205,34 @@ open class MainActivity : FlutterActivity() {
                         "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                         "installApk" -> result.success(installApk(call.argument<String>("path")))
                         "openWithOtherApp" -> result.success(openWithOtherApp(call.argument<String>("path")))
+                        "sharePaths" -> {
+                            @Suppress("UNCHECKED_CAST")
+                            val paths = call.argument<List<String>>("paths") ?: emptyList()
+                            result.success(sharePaths(paths))
+                        }
                         "hasAllFilesAccess" -> {
                             result.success(
                                 if (Build.VERSION.SDK_INT >= 30)
                                     Environment.isExternalStorageManager()
-                                else true
+                                else
+                                    checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                                        android.content.pm.PackageManager.PERMISSION_GRANTED
                             )
                         }
                         "requestAllFilesAccess" -> {
                             if (Build.VERSION.SDK_INT >= 30) {
-                                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-                                intent.data = Uri.parse("package:$packageName")
-                                startActivity(intent)
+                                try {
+                                    startActivity(
+                                        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                                            .setData(Uri.parse("package:$packageName"))
+                                    )
+                                } catch (e: Exception) {
+                                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                                }
                             }
                             result.success(true)
                         }
+                        "openFolderAccess" -> result.success(openFolderAccess(call.argument<String>("path")))
                         "canManageMedia" -> {
                             result.success(
                                 if (Build.VERSION.SDK_INT >= 31) MediaStore.canManageMedia(this) else true
@@ -365,6 +386,22 @@ open class MainActivity : FlutterActivity() {
                         }
                         "stopBackground" -> {
                             stopPlaybackService()
+                            result.success(true)
+                        }
+                        "setForceAlwaysPlay" -> {
+                            audioFocus.forceAlwaysPlay = call.argument<Boolean>("on") ?: false
+                            result.success(true)
+                        }
+                        "showTransferNotification" -> {
+                            val title = call.argument<String>("title") ?: "Transfer"
+                            val text = call.argument<String>("text") ?: ""
+                            val progress = call.argument<Int>("progress") ?: 0
+                            val max = call.argument<Int>("max") ?: 100
+                            showTransferNotification(title, text, progress, max)
+                            result.success(true)
+                        }
+                        "cancelTransferNotification" -> {
+                            cancelTransferNotification()
                             result.success(true)
                         }
                         "previewFrame" -> {
@@ -685,7 +722,6 @@ open class MainActivity : FlutterActivity() {
             } catch (_: Exception) {
             }
         }
-        // If retriever produced no real media fields, try extractor (content:// often needs this).
         val dur0 = (map["durationMs"] as? Number)?.toLong() ?: 0L
         val w0 = (map["width"] as? Number)?.toInt() ?: 0
         if (map.isEmpty() || (dur0 <= 0L && w0 <= 0)) {
@@ -763,6 +799,14 @@ open class MainActivity : FlutterActivity() {
 
         private fun handleIncoming(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == "com.mounsokdara.video_player.TRANSFER_CANCEL") {
+            emit(mapOf("type" to "transfer", "action" to "cancel"))
+            return
+        }
+        if (intent.getBooleanExtra("reveal_transfer", false)) {
+            emit(mapOf("type" to "transfer", "action" to "reveal"))
+            return
+        }
         val uri: Uri? = when (intent.action) {
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data
             Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) {
@@ -774,9 +818,6 @@ open class MainActivity : FlutterActivity() {
             else -> intent.data
         }
         if (uri == null) return
-        // Keep the temporary read grant from the sender for this activity instance.
-        // Without this, a second VIEW/SEND while we are already running often fails
-        // with SecurityException when MediaExtractor re-opens the content:// URI.
         try {
             val flags = intent.flags and
                 (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -787,7 +828,6 @@ open class MainActivity : FlutterActivity() {
                         Intent.FLAG_GRANT_READ_URI_PERMISSION
                     )
                 } catch (_: SecurityException) {
-                    // Not persistable (typical for plain VIEW/SEND). Temporary grant is enough.
                 } catch (_: Exception) {
                 }
             }
@@ -821,8 +861,6 @@ open class MainActivity : FlutterActivity() {
         when (uri.scheme) {
             "file" -> return uri.path
             "content", "android.resource" -> {
-                // Prefer the full URI string so NativePlayer.attach can call
-                // setDataSource(context, uri). No disk copy.
                 return uri.toString()
             }
             else -> {
@@ -831,7 +869,6 @@ open class MainActivity : FlutterActivity() {
             }
         }
     }
-
 
     /** Prefer a FileDescriptor for content:// — many providers fail with setDataSource(context, uri) alone. */
     private fun setRetrieverDataSource(retriever: MediaMetadataRetriever, path: String) {
@@ -1296,10 +1333,8 @@ open class MainActivity : FlutterActivity() {
      *  F-Droid builds never request the package-installer / unknown-apps permission. */
     private fun installApk(path: String?): String {
         if (path == null) return "failed"
-        // F-Droid channel must never request installer permission.
         if (BuildConfig.isFdroid) return "failed"
         return try {
-            // Only files inside our own cache/updates folder may be handed to the installer.
             val dir = File(cacheDir, "updates").canonicalFile
             val file = File(path).canonicalFile
             if (!file.path.startsWith(dir.path + File.separator) || !file.isFile) return "failed"
@@ -1319,7 +1354,74 @@ open class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Share files via FileProvider URIs — no copy into cache. */
+    private fun sharePaths(paths: List<String>): Boolean {
+        val existing = paths.map { File(it) }.filter { it.exists() && it.isFile }
+        if (existing.isEmpty()) return false
+        val uris = ArrayList<android.net.Uri>()
+        for (f in existing) {
+            val u = shareUri(f) ?: continue
+            uris.add(u)
+        }
+        if (uris.isEmpty()) return false
+        return try {
+            val intent = if (uris.size == 1) {
+                val mime = mimeOfFile(existing.first())
+                Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(Intent.EXTRA_STREAM, uris[0])
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    clipData = android.content.ClipData.newUri(contentResolver, existing.first().name, uris[0])
+                }
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "*/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    val clip = android.content.ClipData.newUri(contentResolver, "files", uris[0])
+                    for (i in 1 until uris.size) clip.addItem(android.content.ClipData.Item(uris[i]))
+                    clipData = clip
+                }
+            }
+            startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     /** Opens any file in another app (chooser). Returns false if the file is missing or no app can open it. */
+    @Suppress("DEPRECATION")
+    private fun openFolderAccess(path: String?): Boolean {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        )
+        folderDocumentId(path)?.let {
+            intent.putExtra(
+                android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", it)
+            )
+        }
+        return try {
+            startActivityForResult(intent, reqFolderAccess)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun folderDocumentId(path: String?): String? {
+        if (path.isNullOrEmpty()) return null
+        val primary = Environment.getExternalStorageDirectory().absolutePath
+        if (path == primary || path.startsWith("$primary/")) {
+            return "primary:" + path.removePrefix(primary).trimStart('/')
+        }
+        val m = Regex("^/storage/([^/]+)(?:/(.*))?$").find(path) ?: return null
+        return m.groupValues[1] + ":" + m.groupValues[2]
+    }
+
     private fun openWithOtherApp(path: String?): Boolean {
         if (path == null) return false
         return try {
@@ -1574,4 +1676,58 @@ open class MainActivity : FlutterActivity() {
             }
         }
     }
+
+    private val transferNotifId = 77
+    private val transferChannel = "transfer_progress"
+
+    private fun ensureTransferChannel() {
+        if (android.os.Build.VERSION.SDK_INT < 26) return
+        val nm = getSystemService(android.app.NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(transferChannel) != null) return
+        val ch = android.app.NotificationChannel(
+            transferChannel,
+            "File transfer",
+            android.app.NotificationManager.IMPORTANCE_LOW
+        )
+        ch.description = "Copy, move and delete progress"
+        nm.createNotificationChannel(ch)
+    }
+
+    private fun showTransferNotification(title: String, text: String, progress: Int, max: Int) {
+        ensureTransferChannel()
+        val open = android.content.Intent(this, MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("reveal_transfer", true)
+        }
+        val pi = android.app.PendingIntent.getActivity(
+            this, 0, open,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val cancelIntent = android.content.Intent(this, MainActivity::class.java).apply {
+            action = "com.mounsokdara.video_player.TRANSFER_CANCEL"
+        }
+        val cancelPi = android.app.PendingIntent.getActivity(
+            this, 1, cancelIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(this, transferChannel)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(max.coerceAtLeast(1), progress.coerceIn(0, max.coerceAtLeast(1)), max <= 0)
+            .setContentIntent(pi)
+            .addAction(0, "Cancel", cancelPi)
+            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_PROGRESS)
+            .build()
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm?.notify(transferNotifId, n)
+    }
+
+    private fun cancelTransferNotification() {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm?.cancel(transferNotifId)
+    }
+
 }

@@ -12,8 +12,6 @@ import 'package:video_player_app/playback/session.dart';
 import 'package:video_player_app/player/player.dart';
 import 'package:video_player_app/player/player_route.dart';
 
-/// Host for [PlayerViewerActivity]: no library home, only the player.
-/// Back / exit finishes the Android activity so the other app is shown again.
 class ViewerShell extends StatefulWidget {
   const ViewerShell({super.key});
 
@@ -67,7 +65,7 @@ class _ViewerShellState extends State<ViewerShell> {
   Future<void> _openPath(String path, {String? displayName}) async {
     if (!looksLikeVideo(path)) {
       if (mounted) {
-        SlideSnackBar.show(context, message: 'That file is not a playable video', behavior: SnackBarBehavior.floating);
+        SlideSnackBar.show(context, message: 'Unable to play video cuz your file is an unsupported format bro', behavior: SnackBarBehavior.floating);
       }
       await _exit();
       return;

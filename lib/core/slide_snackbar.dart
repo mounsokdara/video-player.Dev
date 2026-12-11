@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:video_player_app/core/insets.dart';
+import 'package:video_player_app/playback/session.dart';
 
 class SnackColors {
   const SnackColors(this.container, this.content, this.action);
@@ -81,7 +82,7 @@ class SlideSnackBar {
   }
 }
 
-EdgeInsets _hostInsets(BuildContext context) {
+EdgeInsets _hostInsets(BuildContext context, {bool topToo = false}) {
   final _SlideSnackBarHostState? host = SlideSnackBar._host;
   if (host == null || !host.mounted) return EdgeInsets.zero;
   final RenderObject? box = host.context.findRenderObject();
@@ -89,11 +90,12 @@ EdgeInsets _hostInsets(BuildContext context) {
   final Size screen = MediaQuery.sizeOf(context);
   final Offset topLeft = box.localToGlobal(Offset.zero);
   final Offset bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero));
+  final double covered = 1 - PlaybackSession.dockProgress.value.clamp(0.0, 1.0).toDouble();
   return EdgeInsets.fromLTRB(
-    math.max(0, topLeft.dx),
-    0,
+    math.max(0, topLeft.dx) * covered,
+    topToo ? math.max(0, topLeft.dy) : 0,
     math.max(0, screen.width - bottomRight.dx),
-    math.max(0, screen.height - bottomRight.dy),
+    math.max(0, screen.height - bottomRight.dy) * covered,
   );
 }
 
@@ -109,6 +111,7 @@ class SlideSnackBarHost extends StatefulWidget {
 class _SlideSnackBarHostState extends State<SlideSnackBarHost> {
   Widget? _current;
   Object? _token;
+  final OverlayPortalController _portal = OverlayPortalController();
 
   @override
   void initState() {
@@ -128,6 +131,7 @@ class _SlideSnackBarHostState extends State<SlideSnackBarHost> {
       _token = token;
       _current = build(ObjectKey(token), () => _clear(token));
     });
+    _portal.show();
   }
 
   void _clear([Object? token]) {
@@ -137,16 +141,28 @@ class _SlideSnackBarHostState extends State<SlideSnackBarHost> {
       _token = null;
       _current = null;
     });
+    _portal.hide();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: <Widget>[
-        Positioned.fill(child: widget.child),
-        if (_current != null) _current!,
-      ],
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: (BuildContext ctx) {
+        final Widget? current = _current;
+        if (current == null) return const SizedBox.shrink();
+        return Positioned.fill(
+          child: ValueListenableBuilder<double>(
+            valueListenable: PlaybackSession.dockProgress,
+            builder: (BuildContext context, double _, Widget? child) => Padding(
+              padding: _hostInsets(context, topToo: true),
+              child: child,
+            ),
+            child: Stack(clipBehavior: Clip.none, children: <Widget>[current]),
+          ),
+        );
+      },
+      child: widget.child,
     );
   }
 }
@@ -354,10 +370,6 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
     );
 
     final bool inHost = context.findAncestorStateOfType<_SlideSnackBarHostState>() != null;
-    final double coveredBelow = inHost ? _hostInsets(context).bottom : widget.insets.bottom;
-    final double safeBottom = (SystemBars.bottomInset(context) - coveredBelow)
-        .clamp(0.0, double.infinity)
-        .toDouble();
 
     final Widget tappable = GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -392,12 +404,22 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
                   ),
                 );
               },
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: floating ? 16 : 0,
-                  right: floating ? 16 : 0,
-                  bottom: (floating ? 16 : 0) + safeBottom,
-                ),
+              child: ValueListenableBuilder<double>(
+                valueListenable: PlaybackSession.dockProgress,
+                builder: (BuildContext context, double _, Widget? child) {
+                  final double coveredBelow = inHost ? _hostInsets(context).bottom : widget.insets.bottom;
+                  final double safeBottom = (SystemBars.bottomInset(context) - coveredBelow)
+                      .clamp(0.0, double.infinity)
+                      .toDouble();
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      left: floating ? 16 : 0,
+                      right: floating ? 16 : 0,
+                      bottom: (floating ? 16 : 0) + safeBottom,
+                    ),
+                    child: child,
+                  );
+                },
                 child: floating
                     ? Align(
                         alignment: Alignment.bottomCenter,

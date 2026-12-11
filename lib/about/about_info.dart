@@ -22,7 +22,6 @@ class AboutInfo {
   static const issuesUrl = '$repoUrl/issues';
 
   static const applicationId = 'com.mounsokdara.video_player';
-  /// F-Droid package page. [lang] is a language code such as en, de, fr.
   static String fdroidPackageUrl(String lang) {
     final code = lang.trim().isEmpty ? 'en' : lang.trim().split(RegExp(r'[_-]')).first.toLowerCase();
     return 'https://f-droid.org/$code/packages/$applicationId/';

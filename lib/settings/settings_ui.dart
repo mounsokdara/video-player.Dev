@@ -1,3 +1,4 @@
+import 'package:video_player_app/core/reorder.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -18,6 +19,7 @@ import 'package:video_player_app/playback/session.dart';
 import 'package:video_player_app/core/material_you.dart';
 import 'package:video_player_app/core/widgets.dart';
 import 'package:video_player_app/about/about_widgets.dart' show standaloneBack;
+import 'package:video_player_app/mini/mini_preview.dart';
 
 class _SettingsCategory {
   const _SettingsCategory(this.icon, this.title, this.sub, this.build);
@@ -547,6 +549,15 @@ class _VideoSettingsState extends State<VideoSettings> {
             onChanged: (v) => set(() => s.alwaysHideNavBar = v),
           ),
           SwitchListTile(
+            title: const Text('Force always play'),
+            subtitle: const Text('Do not pause when another app uses media. May overlap other audio.'),
+            value: s.forceAlwaysPlay,
+            onChanged: (v) {
+              set(() => s.forceAlwaysPlay = v);
+              unawaited(AndroidBridge.setForceAlwaysPlay(v));
+            },
+          ),
+          SwitchListTile(
             title: const Text('Background play'),
             subtitle: const Text('Keeps audio going with a music-style notification when you leave the app'),
             value: s.backgroundPlay,
@@ -806,98 +817,31 @@ class _ThemeSettingsState extends State<ThemeSettings> {
           const SizedBox(height: 24),
           const Text('Mini player style', style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          RadioListTile<MiniPlayerStyle>(
-            contentPadding: EdgeInsets.zero,
-            value: MiniPlayerStyle.floating,
-            groupValue: s.miniStyle,
-            secondary: const _MiniStylePreview(style: MiniPlayerStyle.floating),
-            title: const Text('Floating card'),
-            subtitle: const Text('Drag anywhere, pinch to resize, park to an edge'),
-            onChanged: (v) {
-              if (v != null) set(() => s.miniStyle = v);
-            },
-          ),
-          RadioListTile<MiniPlayerStyle>(
-            contentPadding: EdgeInsets.zero,
-            value: MiniPlayerStyle.docked,
-            groupValue: s.miniStyle,
-            secondary: const _MiniStylePreview(style: MiniPlayerStyle.docked),
-            title: const Text('Docked bar'),
-            subtitle: const Text('A bar above the navigation bar. Swipe up to open, swipe down to close'),
-            onChanged: (v) {
-              if (v != null) set(() => s.miniStyle = v);
-            },
-          ),
+          for (final e in const [
+            (MiniPlayerStyle.floating, 'Title card', 'Video + title and channel strip with play and close. Drag, pinch, park'),
+            (MiniPlayerStyle.docked, 'Bottom dock', 'Full-width bar above the nav. Drag up to open, down to close'),
+            (MiniPlayerStyle.pillDock, 'Pill dock', 'Floating rounded pill above the nav, video fills it. Slide up to open, down to close'),
+            (MiniPlayerStyle.tapOverlay, 'Tap overlay', 'Video only. Tap to show expand, close and playback controls'),
+            (MiniPlayerStyle.controlCard, 'Control card', 'Video + rewind / play / forward strip'),
+            (MiniPlayerStyle.classicCard, 'Classic card', 'The original card with the title and previous / play / next. Drag, pinch, park'),
+            (MiniPlayerStyle.cornerCard, 'Corner card', 'Video only with play and close on the corners'),
+          ])
+            RadioListTile<MiniPlayerStyle>(
+              contentPadding: EdgeInsets.zero,
+              value: e.$1,
+              groupValue: s.miniStyle,
+              secondary: MiniStylePreview(style: e.$1),
+              title: Text(e.$2),
+              subtitle: Text(e.$3),
+              onChanged: (v) {
+                if (v != null) set(() => s.miniStyle = v);
+              },
+            ),
         ],
       ),
     ));
   }
 }
-
-/// A tiny drawing of a mini player style, so the choice can be seen.
-class _MiniStylePreview extends StatelessWidget {
-  const _MiniStylePreview({required this.style});
-  final MiniPlayerStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final docked = style == MiniPlayerStyle.docked;
-    Widget block(double w, double h, Color c, [double r = 3]) =>
-        Container(width: w, height: h, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(r)));
-    return Container(
-      width: 64,
-      height: 88,
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Stack(
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              block(40, 5, cs.outline.withValues(alpha: 0.5)),
-              const SizedBox(height: 4),
-              block(54, 18, cs.outline.withValues(alpha: 0.25)),
-              const SizedBox(height: 4),
-              block(54, 18, cs.outline.withValues(alpha: 0.25)),
-            ],
-          ),
-          if (docked) ...[
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 8,
-              child: Container(
-                height: 14,
-                color: cs.surface,
-                child: Row(children: [
-                  block(20, 14, cs.primary, 0),
-                  const SizedBox(width: 3),
-                  block(14, 3, cs.onSurface.withValues(alpha: 0.6)),
-                ]),
-              ),
-            ),
-            Positioned(left: 0, right: 0, bottom: 0, child: block(54, 7, cs.outline.withValues(alpha: 0.4))),
-          ] else
-            Positioned(
-              right: 0,
-              bottom: 6,
-              child: Container(
-                width: 30,
-                height: 22,
-                decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(5)),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class EqualizerPage extends StatefulWidget {
   const EqualizerPage({super.key});
   @override
@@ -1245,7 +1189,7 @@ class _QuickActionsEditorState extends State<QuickActionsEditor> {
             key: ValueKey(id),
             value: enabled.contains(id),
             title: Text(AppSettings.allQuickActions[id] ?? id),
-            secondary: const Icon(Icons.drag_handle),
+            secondary: reorderDragHandle(i),
             onChanged: (v) async {
               setState(() {
                 if (v == true) {

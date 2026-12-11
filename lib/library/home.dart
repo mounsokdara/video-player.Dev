@@ -9,6 +9,7 @@ import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/native/android_bridge.dart';
 import 'package:video_player_app/core/crash.dart';
 import 'package:video_player_app/core/insets.dart';
+import 'package:video_player_app/library/delete_progress.dart';
 import 'package:video_player_app/library/entry.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/library/paste_dialog.dart';
@@ -31,7 +32,6 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final _snackHost = GlobalKey();
-  // Bumped on every setState so pushed routes (hidden tabs) rebuild with the shell's state.
   final _rebuild = ValueNotifier<int>(0);
 
   @override
@@ -65,8 +65,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _dockSerial = 0;
   PlayerDockRequest? _dock;
   final GlobalKey _navKey = GlobalKey();
+  final GlobalKey _railKey = GlobalKey();
   double _navH = 0;
   Size? _lastMetricsSize;
+  double _railW = 0;
   String? _lastOpenPath;
   DateTime _lastOpenAt = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -107,6 +109,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   void _onEvent(Map<String, dynamic> e) {
     final type = e['type'] as String? ?? '';
+    if (type == 'transfer') {
+      final action = e['action'] as String? ?? '';
+      if (action == 'reveal') {
+        revealTransferUi();
+      } else if (action == 'cancel') {
+        cancelActiveTransfer();
+      }
+      return;
+    }
     if (type == 'open') {
       final path = e['path'] as String?;
       final name = e['name'] as String?;
@@ -121,6 +132,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       final c = PlaybackSession.controller;
       switch (action) {
         case 'play':
+          if (PlaybackSession.away && !appSettings.backgroundPlay) break;
           unawaited(AndroidBridge.requestAudioFocus());
           c?.setVolume(1);
           unawaited(AndroidBridge.setStereoVolume(appSettings.audioBalanceLeft, appSettings.audioBalanceRight));
@@ -217,9 +229,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
     _lastOpenPath = item.path;
     _lastOpenAt = now;
-    // content:// (and http/https) come from other apps via VIEW/SEND. They are not
-    // local File paths — File.existsSync is always false for them. Skip the missing
-    // check so a second (or first) open-from-another-app works without a disk copy.
     final isRemoteOrContent = item.path.startsWith('content:') ||
         item.path.startsWith('http:') ||
         item.path.startsWith('https:') ||
@@ -232,7 +241,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       }
       return;
     }
-    // This video is already in the dock (mini player): grow it, nothing else.
     final docked = _dock != null &&
         PlaybackSession.controller != null &&
         PlaybackSession.controller!.hasPlayer &&
@@ -263,14 +271,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     var list = playlist ?? visible;
     var i = list.indexWhere((v) => v.id == item.id);
-    // The list can be empty or no longer hold the tapped video (it may change
-    // during the awaits above). PlayerPage needs at least that one item.
     if (i < 0) {
       list = [item, ...list];
       i = 0;
     }
-    // One player lives in the dock card. It grows from the mini spot, so
-    // there is no route to push and no second video frame.
     setState(() {
       _dock = PlayerDockRequest(playlist: list, index: i, serial: ++_dockSerial);
     });
@@ -298,15 +302,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void didChangeMetrics() {
     // A rotation (including flipping to the reversed landscape, where the
     // system bar's own inset can differ from plain landscape) can land a new
-    // orientation on a screen height that _navH was never measured against.
-    // Drop the stale measurement so the nav bar's reserved space falls back
-    // to the theoretical height for one frame instead of carrying over a
-    // gap sized for the orientation we just left.
+    // orientation on a screen height/width that _navH/_railW were never
+    // measured against. Drop the stale measurements so the reserved space
+    // falls back to the theoretical size for one frame instead of carrying
+    // over a gap sized for the orientation we just left.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final size = MediaQuery.sizeOf(context);
-      if (_lastMetricsSize != null && _lastMetricsSize != size && _navH > 0) {
-        setState(() => _navH = 0);
+      if (_lastMetricsSize != null && _lastMetricsSize != size && (_navH > 0 || _railW > 0)) {
+        setState(() {
+          _navH = 0;
+          _railW = 0;
+        });
       }
       _lastMetricsSize = size;
     });
@@ -350,7 +357,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _openPath(String path, {String? displayName}) async {
     if (!looksLikeVideo(path)) {
       if (mounted) {
-        SlideSnackBar.show(context, message: 'That file is not a playable video', behavior: SnackBarBehavior.floating);
+        SlideSnackBar.show(context, message: 'Unable to play video cuz your file is an unsupported format bro', behavior: SnackBarBehavior.floating);
       }
       return;
     }
@@ -465,15 +472,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           'Delete $what?',
           folders.isEmpty ? 'This cannot be undone.' : 'Folders are deleted with everything inside them. This cannot be undone.',
         );
-    if (ok != true) return;
-    var done = true;
-    for (final f in folders) {
-      if (!await library.deletePath(f)) done = false;
-    }
-    for (final f in loose) {
-      if (!await library.deletePath(f)) done = false;
-    }
-    if (items.isNotEmpty && !await library.deleteVideos(items)) done = false;
+    if (ok != true || !mounted) return;
+    final done = await deleteWithProgress(context, paths: [...folders, ...loose], videos: items);
     if (!done && mounted) {
       showAllFilesFailed(context, 'Delete');
     } else if (mounted) {
@@ -492,7 +492,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _shareSelected() async {
     final items = library.videos.where((v) => selected.contains(v.id)).toList();
     if (items.isEmpty) return;
-    await SharePlus.instance.share(ShareParams(files: items.map((e) => XFile(e.path)).toList()));
+    final ok = await AndroidBridge.sharePaths(items.map((e) => e.path).toList());
+    if (!ok && mounted) {
+      SlideSnackBar.show(context, message: 'Could not share', behavior: SnackBarBehavior.floating);
+    }
   }
 
   List<VideoItem> _selectedVideos() {
@@ -540,7 +543,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       context,
       items: items,
       folders: folders,
-      // With folders in the selection, Delete removes everything selected (same routine as before).
       onDeleteAll: folders.isEmpty ? null : _deleteSelected,
       folderActions: folderActions,
       allowRename: true,
@@ -593,7 +595,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (res.cancelled) {
       SlideSnackBar.show(context, message: 'Cancelled. Partly copied files were removed.', behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 3));
     } else if (res.failed > 0) {
-      showAllFilesFailed(context, 'Paste');
+      await showAccessFailed(context, 'Paste', res.failedPath ?? dir);
     }
   }
 
@@ -661,7 +663,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
-  /// The one place a tab page is built. The tab bar and the pushed (hidden-tab) route both use it.
   Widget _pageFor(String id, {bool pushed = false}) {
       switch (id) {
         case 'folders':
@@ -669,7 +670,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             canPop: folderPath == null,
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) return;
-              // The full player handles Back itself (it minimizes).
               if (PlaybackSession.dockFull) return;
               if (folderTrail.length <= 1) {
                 setState(() {
@@ -761,7 +761,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       }
     }
 
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -817,79 +816,70 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     Widget shell(Widget child) => child;
 
-    // The dock sits above the whole screen (rail, bottom bar and all) so the
-    // full player can cover everything. Mini keeps clear of the navigation:
-    // while it's a mini card (not dockFull), its paint layer is clipped to
-    // the exact same left/bottom insets handed to MiniPlayerOverlay below,
-    // so the rail and the bottom nav bar always win the z-order there, even
-    // if a drag briefly pushes the card past its own safe zone. Once the
-    // player is actually opening full-screen, the clip lifts so it can cover
-    // the navigation as intended.
     final navBarH = _navH > 0 ? _navH - pad.bottom : (NavigationBarTheme.of(context).height ?? 80.0);
     final navBottom = !wide && tabs.length > 1 ? navBarH + pad.bottom : pad.bottom;
-    final railLeft = wide ? 81.0 + pad.left : pad.left;
+    final railW = _railW > 0 ? _railW : 0.0;
+    final leftForMini = wide ? railW : pad.left;
     Widget withDock(Widget page) {
       if (_dock == null) return page;
-      final miniOverlay = Offstage(
-        offstage: !onTop && !PlaybackSession.dockFull,
-        child: IgnorePointer(
-          ignoring: !onTop && !PlaybackSession.dockFull,
-          child: MiniPlayerOverlay(
-            key: ValueKey('dock-${_dock!.serial}'),
-            pad: pad,
-            bottomInset: navBottom,
-            leftInset: railLeft,
-            rightInset: pad.right,
-            request: _dock!,
-            onChanged: () {
-              if (mounted) setState(() {});
-            },
-            onGone: () {
-              if (mounted) setState(() => _dock = null);
-            },
-          ),
-        ),
-      );
       return Stack(
         clipBehavior: Clip.hardEdge,
         children: [
           Positioned.fill(child: page),
           Positioned.fill(
-            child: PlaybackSession.dockFull
-                ? miniOverlay
-                : ClipRect(
-                    clipper: _NavSafeClipper(left: railLeft, bottom: navBottom),
-                    child: miniOverlay,
-                  ),
+            child: Offstage(
+              offstage: !onTop && !PlaybackSession.dockFull,
+              child: IgnorePointer(
+                ignoring: !onTop && !PlaybackSession.dockFull,
+                child: MiniPlayerOverlay(
+                  key: ValueKey('dock-${_dock!.serial}'),
+                  pad: pad,
+                  bottomInset: navBottom,
+                  leftInset: leftForMini,
+                  rightInset: pad.right,
+                  navClipBottom: !wide && tabs.length > 1 ? navBottom : 0.0,
+                  navClipLeft: wide ? leftForMini : 0.0,
+                  request: _dock!,
+                  onChanged: () {
+                    if (mounted) setState(() {});
+                  },
+                  onGone: () {
+                    if (mounted) setState(() => _dock = null);
+                  },
+                ),
+              ),
+            ),
           ),
         ],
       );
     }
 
     if (wide) {
+      _measureRail();
       return withDock(Scaffold(
         body: SlideSnackBarHost(
           key: _snackHost,
           child: Padding(
-          padding: EdgeInsets.only(left: pad.left, right: pad.right),
-          child: Row(
-            children: [
-              NavigationRail(
-                selectedIndex: safeTab,
-                onDestinationSelected: (i) => setState(() {
-                  _tabDir = i >= safeTab ? 1 : -1;
-                  tab = i;
-                  selecting = false;
-                  selected.clear();
-                  searching = false;
-                }),
-                labelType: NavigationRailLabelType.all,
-                destinations: [for (final id in tabs) rail(id)],
-              ),
-              const VerticalDivider(width: 1),
-              Expanded(child: shell(body)),
-            ],
-          ),
+            padding: EdgeInsets.only(right: pad.right),
+            child: Row(
+              children: [
+                NavigationRail(
+                  key: _railKey,
+                  selectedIndex: safeTab,
+                  onDestinationSelected: (i) => setState(() {
+                    _tabDir = i >= safeTab ? 1 : -1;
+                    tab = i;
+                    selecting = false;
+                    selected.clear();
+                    searching = false;
+                  }),
+                  labelType: NavigationRailLabelType.all,
+                  destinations: [for (final id in tabs) rail(id)],
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: shell(body)),
+              ],
+            ),
           ),
         ),
         floatingActionButton: _pasteFab(),
@@ -923,12 +913,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     ));
   }
 
-  /// The navigation bar slides down while the player opens and back up when
-  /// it minimizes. Driven by the dock, not by touch.
   Widget _slideAway(Widget bar) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final h = _navKey.currentContext?.size?.height ?? 0;
       if (mounted && h > 0 && (h - _navH).abs() > 0.5) setState(() => _navH = h);
+      final w = _railKey.currentContext?.size?.width ?? 0;
+      if (mounted && w > 0 && (w - _railW).abs() > 0.5) setState(() => _railW = w);
     });
     return ValueListenableBuilder<double>(
       valueListenable: PlaybackSession.dockProgress,
@@ -938,6 +928,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         return Transform.translate(offset: Offset(0, h * v), child: child);
       },
     );
+  }
+
+  void _measureRail() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final w = _railKey.currentContext?.size?.width ?? 0;
+      if (mounted && w > 0 && (w - _railW).abs() > 0.5) setState(() => _railW = w);
+    });
   }
 
   Future<void> _sortSheet() async {
@@ -1362,10 +1359,8 @@ class FoldersHub extends StatelessWidget {
   final Future<void> Function(String)? onOverflow;
   final Future<void> Function() onRefresh;
 
-  /// Rescan after a folder action (delete, rename, paste...). Silent: no "No video found" message.
   final Future<void> Function()? onAutoRefresh;
 
-  /// Storage roots show their name ("Internal shared storage"), not the last path segment ("0").
   String _titleFor(String path) {
     if (path == appDataPath) return 'App data';
     for (final v in library.volumes) {
@@ -1619,7 +1614,13 @@ class FoldersHub extends StatelessWidget {
                     final playlist = ents.whereType<File>().where((f) => looksLikeVideo(f.path)).map((f) => Entry(f, parent: path).item!).toList();
                     await onOpen(entry.item!, playlist: playlist);
                   case EntryKind.other:
-                    await openInOtherApp(context, entry.path);
+                    if (context.mounted) {
+                      SlideSnackBar.show(
+                        context,
+                        message: 'Unable to play video cuz your file is an unsupported format bro',
+                        behavior: SnackBarBehavior.floating,
+                      );
+                    }
                 }
               }
 
@@ -1642,7 +1643,6 @@ class FoldersHub extends StatelessWidget {
                 trailing: selecting ? Checkbox(value: isOn(), onChanged: (_) => toggle()) : null,
                 onLongPress: () async {
                   if (selecting && entry.kind != EntryKind.video) {
-                    // Multi-select: hold adds this folder/file and opens the selection menu for everything selected.
                     if (!isOn()) toggle();
                     await onSelectionHold?.call();
                   } else if (entry.kind == EntryKind.video) {
@@ -1801,28 +1801,4 @@ class _SearchPageState extends State<SearchPage> {
       ),
     );
   }
-}
-
-/// Clips painting to stay inside `left`/`bottom` of the box's own edges, so
-/// the mini player can never paint over the reserved rail or bottom-nav
-/// strip while it is docked as a mini card. These are the same insets passed
-/// to [MiniPlayerOverlay] as leftInset/bottomInset, kept in one place so the
-/// clip can never drift from the overlay's own safe zone. Layout/constraints
-/// for the clipped child are unaffected: only what gets drawn past that line
-/// is cut.
-class _NavSafeClipper extends CustomClipper<Rect> {
-  const _NavSafeClipper({required this.left, required this.bottom});
-  final double left;
-  final double bottom;
-
-  @override
-  Rect getClip(Size size) {
-    final l = left.clamp(0.0, size.width);
-    final h = (size.height - bottom).clamp(0.0, size.height);
-    return Rect.fromLTRB(l, 0, size.width, h);
-  }
-
-  @override
-  bool shouldReclip(covariant _NavSafeClipper oldClipper) =>
-      oldClipper.left != left || oldClipper.bottom != bottom;
 }

@@ -10,9 +10,11 @@ import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/about/about_info.dart';
 import 'package:video_player_app/native/android_bridge.dart';
 import 'package:video_player_app/core/insets.dart';
+import 'package:video_player_app/library/delete_progress.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/main.dart';
 import 'package:video_player_app/core/models.dart';
+import 'package:video_player_app/playback/session.dart';
 
 class VideoThumb extends StatefulWidget {
   const VideoThumb({super.key, required this.item, this.radius = 12});
@@ -86,6 +88,23 @@ void showAllFilesFailed(BuildContext context, String action) {
   SlideSnackBar.show(context, message: 'Failed to $action. Make sure you have all file access Enabled', behavior: SnackBarBehavior.floating);
 }
 
+Future<void> showAccessFailed(BuildContext context, String action, String path) async {
+  final granted = await AndroidBridge.hasAllFilesAccess();
+  if (!context.mounted) return;
+  if (!granted) {
+    showAllFilesFailed(context, action);
+    return;
+  }
+  SlideSnackBar.show(
+    context,
+    message: 'There are no permissions to access the $path. If you think this file is not a system directory click here to allow access',
+    behavior: SnackBarBehavior.floating,
+    actionLabel: 'Allow',
+    onActionPressed: () => AndroidBridge.openFolderAccess(path),
+    duration: const Duration(seconds: 8),
+  );
+}
+
 class LibraryRefresh extends StatefulWidget {
   const LibraryRefresh({
     super.key,
@@ -102,7 +121,6 @@ class LibraryRefresh extends StatefulWidget {
 
   static final List<_LibraryRefreshState> _live = [];
 
-  /// Pulls the newest on-screen refresh indicator down by itself, same as a finger pull.
   static Future<void> pullDown() async {
     if (_live.isEmpty) return;
     await _live.last._indicator.currentState?.show();
@@ -347,9 +365,7 @@ Future<void> showItemsMenu(
   if (items.isEmpty && folders.isEmpty && files.isEmpty) return;
   final scheme = Theme.of(context).colorScheme;
   bool inFolder(String path) => folders.any((f) => path.startsWith('$f/'));
-  // Videos picked on their own (not already covered by a picked folder).
   final direct = items.where((e) => !inFolder(e.path)).toList();
-  // Every video the action reaches: the picked videos plus all videos inside the picked folders.
   final seen = <String>{};
   final all = <VideoItem>[
     ...items,
@@ -359,7 +375,7 @@ Future<void> showItemsMenu(
   final single = total == 1;
   final many = !single;
   final hasVideos = all.isNotEmpty;
-  void noVideos() => ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('No videos in the selection')));
+  void noVideos() => SlideSnackBar.show(context, message: 'No videos in the selection', behavior: SnackBarBehavior.floating);
   final size = all.fold<int>(0, (n, v) => n + v.size);
   final entryPaths = [...folders, ...files, ...direct.map((e) => e.path)];
   final firstPath = folders.isNotEmpty ? folders.first : (files.isNotEmpty ? files.first : direct.first.path);
@@ -375,7 +391,6 @@ Future<void> showItemsMenu(
   final playLabel = many ? 'Play queue selected' : (folders.isNotEmpty ? 'Play queue' : 'Play');
   final allBookmarked = hasVideos && all.every((e) => e.bookmarked || appSettings.bookmarks.contains(e.path));
   final allPinned = hasVideos && all.every((e) => appSettings.pinned.contains(e.path));
-  // One standard menu for every long press (single item, folder, or multi-select): every action is always listed.
   await showAppSheet<void>(
     context: context,
     children: (ctx) => [
@@ -401,13 +416,64 @@ Future<void> showItemsMenu(
           onDone?.call();
         },
       ),
+      if (hasVideos && (PlaybackSession.item != null || PlaybackSession.playlist.isNotEmpty)) ...[
+        if (all.every((v) => PlaybackSession.isInPlaylist(v.path)))
+          ListTile(
+            leading: const Icon(Icons.playlist_remove),
+            title: Text(all.length == 1 ? 'Remove from playlist' : 'Remove from playlist'),
+            onTap: () {
+              Navigator.pop(ctx);
+              final paths = [for (final v in all) v.path];
+              final snapshot = List<VideoItem>.from(PlaybackSession.playlist);
+              PlaybackSession.removeFromPlaylist(paths);
+              final removed = PlaybackSession.removedSince(snapshot);
+              final n = removed.length;
+              if (context.mounted) {
+                SlideSnackBar.show(
+                  context,
+                  message: n > 0 ? 'Removed $n from playlist' : 'Nothing to remove',
+                  behavior: SnackBarBehavior.floating,
+                  actionLabel: n > 0 ? 'Undo' : null,
+                  duration: const Duration(seconds: 5),
+                  onActionPressed: n > 0
+                      ? () {
+                          PlaybackSession.restoreToPlaylist(removed);
+                          onChanged();
+                        }
+                      : null,
+                );
+              }
+              onChanged();
+            },
+          )
+        else
+          ListTile(
+            leading: const Icon(Icons.playlist_add),
+            title: const Text('Add to current playlist'),
+            onTap: () {
+              Navigator.pop(ctx);
+              if (!hasVideos) return noVideos();
+              final before = PlaybackSession.playlist.length;
+              PlaybackSession.appendToPlaylist(all);
+              final n = PlaybackSession.playlist.length - before;
+              if (context.mounted) {
+                SlideSnackBar.show(
+                  context,
+                  message: n > 0 ? 'Added $n to playlist' : 'Already in playlist',
+                  behavior: SnackBarBehavior.floating,
+                );
+              }
+              onChanged();
+            },
+          ),
+      ],
       ListTile(
         leading: const Icon(Icons.drive_file_rename_outline),
         title: const Text('Rename'),
         onTap: () async {
           Navigator.pop(ctx);
           if (!(allowRename && single)) {
-            ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Select one item to rename')));
+            SlideSnackBar.show(context, message: 'Select one item to rename', behavior: SnackBarBehavior.floating);
             return;
           }
           await Future<void>.delayed(const Duration(milliseconds: 160));
@@ -455,7 +521,7 @@ Future<void> showItemsMenu(
         onTap: () async {
           Navigator.pop(ctx);
           if (!hasVideos) return noVideos();
-          await SharePlus.instance.share(ShareParams(files: all.map((e) => XFile(e.path)).toList()));
+          await AndroidBridge.sharePaths(all.map((e) => e.path).toList());
           onDone?.call();
         },
       ),
@@ -517,13 +583,18 @@ Future<void> showItemsMenu(
               : (single ? title : 'This cannot be undone.');
           final ok = !appSettings.confirmDelete ||
               await confirm(context, single && folders.isEmpty && files.isEmpty ? 'Delete this video?' : 'Delete $what?', detail);
-          if (ok != true) return;
-          var done = true;
-          for (final path in [...folders, ...files]) {
-            if (!await library.deletePath(path)) done = false;
+          if (ok != true || !context.mounted) return;
+          final done = await deleteWithProgress(context, paths: [...folders, ...files], videos: direct);
+          if (!context.mounted) return;
+          if (!done) {
+            showAllFilesFailed(context, 'Delete');
+          } else {
+            SlideSnackBar.show(
+              context,
+              message: 'Deleted $what',
+              behavior: SnackBarBehavior.floating,
+            );
           }
-          if (direct.isNotEmpty && !await library.deleteVideos(direct)) done = false;
-          if (!done && context.mounted) showAllFilesFailed(context, 'Delete');
           onChanged();
         },
       ),

@@ -62,9 +62,24 @@ enum ThemeModePref { system, light, dark }
 
 enum PlaylistUiStyle { sheet, youtube }
 
-/// How the mini player looks: a free floating card, or a bar docked above the
-/// navigation bar (swipe up to open, swipe down to close).
-enum MiniPlayerStyle { floating, docked }
+enum MiniPlayerStyle {
+  floating,
+  docked,
+  pillDock,
+  tapOverlay,
+  controlCard,
+  cornerCard,
+  classicCard,
+}
+
+extension MiniPlayerStyleX on MiniPlayerStyle {
+  bool get isDockFamily => this == MiniPlayerStyle.docked || this == MiniPlayerStyle.pillDock;
+  bool get isFloatingFamily => !isDockFamily;
+  bool get hasFooter =>
+      this == MiniPlayerStyle.floating ||
+      this == MiniPlayerStyle.controlCard ||
+      this == MiniPlayerStyle.classicCard;
+}
 
 class VideoItem {
   VideoItem({

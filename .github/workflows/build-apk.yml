@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - { id: universal,            cpu: universal,  platforms: "android-arm,android-arm64,android-x64", abis: "arm64-v8a armeabi-v7a x86_64" }
@@ -55,6 +56,18 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
+      - name: Resolve Gradle plugins (portal first)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/repos.init.gradle.kts <<'KTS'
+          beforeSettings {
+              pluginManagement.repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          KTS
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.47.2"
@@ -62,6 +75,34 @@ jobs:
           cache: true
       - run: node scripts/gen-assets.mjs
       - run: flutter pub get
+      - name: Install NDK from Flutter
+        run: |
+          set -e
+          ndkVer=$(grep -rhE 'ndkVersion[[:space:]]*[:=][[:space:]]*"?[0-9]+\.[0-9]+\.[0-9]+' "$FLUTTER_ROOT/packages/flutter_tools/gradle" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+          if [ -z "$ndkVer" ]; then
+            ndkVer=$(grep -rhE 'ndkVersion' "$FLUTTER_ROOT/packages/flutter_tools" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+          fi
+          test -n "$ndkVer" || { echo "::error::could not read Flutter ndkVersion"; exit 1; }
+          echo "Flutter NDK $ndkVer"
+          if [ -f "$ANDROID_HOME/ndk/$ndkVer/source.properties" ]; then
+            echo "NDK already present"
+            exit 0
+          fi
+          sdkTool="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$sdkTool" ] || sdkTool=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          test -x "$sdkTool" || { echo "::error::sdkmanager not found"; exit 1; }
+          for attempt in 1 2 3; do
+            if yes | "$sdkTool" --install "ndk;$ndkVer" > /tmp/ndk.log 2>&1 && test -f "$ANDROID_HOME/ndk/$ndkVer/source.properties"; then
+              echo "NDK $ndkVer installed"
+              exit 0
+            fi
+            echo "NDK install attempt $attempt failed"
+            tail -20 /tmp/ndk.log || true
+            rm -rf "$ANDROID_HOME/ndk/$ndkVer"
+            sleep 5
+          done
+          echo "::error::NDK $ndkVer could not be installed"
+          exit 1
       - name: Restore signing key
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -79,8 +120,22 @@ jobs:
         run: |
           set +e
           VER=$(cut -d+ -f1 version.txt | tr -d '[:space:]')
-          flutter build apk --release --flavor github --target-platform "${{ matrix.platforms }}" --dart-define=APP_VERSION="$VER" --dart-define=APP_CPU="${{ matrix.cpu }}" --dart-define=APP_BUILD="$(cut -d+ -f2 version.txt | tr -d '[:space:]')" 2>&1 | tee /tmp/build.log
-          code=${PIPESTATUS[0]}
+          CMD=(flutter build apk --release --flavor github --target-platform "${{ matrix.platforms }}" --dart-define=APP_VERSION="$VER" --dart-define=APP_CPU="${{ matrix.cpu }}" --dart-define=APP_BUILD="$(cut -d+ -f2 version.txt | tr -d '[:space:]')")
+          code=1
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt"
+            "${CMD[@]}" 2>&1 | tee /tmp/build.log
+            code=${PIPESTATUS[0]}
+            if [ "$code" -eq 0 ]; then
+              break
+            fi
+            if grep -qE "org.gradle.kotlin.kotlin-dsl|was not found in any of the following sources|Too Many Requests|status code 429|Could not GET|Could not resolve io.flutter" /tmp/build.log; then
+              echo "Transient network/rate-limit failure; waiting then retrying"
+              sleep $((attempt * 45))
+              continue
+            fi
+            break
+          done
           if [ "$code" -ne 0 ]; then
             grep -n -E "^e: |error:|FAILURE|What went wrong|Execution failed|AAPT|not found|Unresolved|Could not|not supported" /tmp/build.log | head -15 | while IFS= read -r l; do echo "::error::${l:0:480}"; done
           fi
@@ -167,6 +222,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: Resolve Gradle plugins (portal first)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/repos.init.gradle.kts <<'KTS'
+          beforeSettings {
+              pluginManagement.repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          KTS
       - name: Copy the source to the F-Droid build path
         run: |
           sudo mkdir -p /home/vagrant/build/srclib
