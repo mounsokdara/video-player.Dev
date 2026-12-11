@@ -1,12 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
 
 import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/main.dart' show library;
-import 'package:video_player_app/playback/session.dart';
 
 Future<bool> deleteWithProgress(
   BuildContext context, {
@@ -41,8 +37,6 @@ Future<bool> deleteWithProgress(
   }
   return ok;
 }
-
-String deletedMessage(String fallback, Iterable<String> paths) => fallback;
 
 class _DeleteDialog extends StatelessWidget {
   const _DeleteDialog({required this.done, required this.total});

@@ -31,25 +31,15 @@ class PlaybackSession {
   static PlaybackEngine? controller;
   static VideoItem? item;
   static List<VideoItem> playlist = [];
-  /// Paths removed from storage but still playable from RAM / open decoder.
   static final Set<String> deletedPaths = <String>{};
   static int index = 0;
   static bool keepAlive = false;
-  /// When true, the in-app mini-player overlay is hidden while the session
-  /// (and background audio / notification) remains active. Cleared when a
-  /// new item is opened or the full player is shown again.
   static bool hideMiniPlayer = false;
   static bool transferring = false;
   static bool replacing = false;
-  /// True while the player dock is open at full screen (or opening). Home
-  /// leaves the system bars and the back button to the player then.
   static bool dockFull = false;
-  /// How open the dock is on screen (0 mini or none, 1 full). The navigation
-  /// bar slides away with it.
   static final ValueNotifier<double> dockProgress = ValueNotifier<double>(0);
-  /// Set by the player dock: expand the mini player to full screen.
   static VoidCallback? dockExpand;
-  /// Set by the player dock: shut the dock and stop playback.
   static VoidCallback? dockCloser;
   static double speed = 1;
   static AspectMode aspect = AspectMode.fit;
@@ -497,7 +487,6 @@ class PlaybackSession {
     if (playlist.length != before) onMutated?.call();
   }
 
-  /// Drop every deleted row except [keepPath] (the video now playing).
   static void pruneDeleted({String? keepPath}) {
     final keep = keepPath ?? item?.path;
     for (final v in List<VideoItem>.from(playlist)) {

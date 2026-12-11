@@ -51,12 +51,8 @@ class PlayerPage extends StatefulWidget {
   final List<VideoItem> playlist;
   final int index;
   final VoidCallback onChanged;
-  /// True when hosted by [PlayerViewerActivity] (opened from another app).
   final bool externalViewer;
-  /// Called instead of a normal Navigator.pop when [externalViewer] is true.
   final Future<void> Function()? onExternalExit;
-  /// Set when this page lives inside the mini player dock (one video frame
-  /// shared by the mini card and the full player). Null for the viewer host.
   final PlayerDockLink? dock;
 
   @override
@@ -394,7 +390,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     AndroidBridge.setPipEnabled(_full && appSettings.autoMiniplayer && playing);
   }
 
-  /// The dock grew this page to full screen or shrank it back to the mini card.
   void _onDockFull(bool full) {
     if (full == _full) return;
     _full = full;
@@ -435,8 +430,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     }
   }
 
-  /// The dock is closing for good: let go of the engine so nothing here
-  /// reopens or skips while playback stops.
   void _detachForClose() {
     if (_handedOff) return;
     _handedOff = true;
@@ -846,8 +839,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     );
   }
 
-
-
   Future<void> _commitSeek(PlaybackEngine c, Duration target) async {
     _posTick.value = target.inMilliseconds;
     if (mounted) {
@@ -866,7 +857,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     final d = c.value.duration;
     await c.seekTo(next < Duration.zero ? Duration.zero : (next > d ? d : next));
   }
-
 
   @override
   void dispose() {
@@ -965,7 +955,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     }
     if (_handedOff) return;
     _handedOff = true;
-    // External open (VIEW/SEND): leave the other app, do not show library home.
     if (widget.externalViewer) {
       PlaybackSession.keepAlive = false;
       final exit = widget.onExternalExit;
@@ -1043,8 +1032,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     );
   }
 
-  /// 0 while the dock is a small card, 1 once it is full screen. The player
-  /// UI (controls, YouTube details and list) fades in and out with it.
   double get _dockFade {
     final d = widget.dock;
     if (d == null) return 1.0;
@@ -1057,8 +1044,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     return IgnorePointer(ignoring: true, child: Opacity(opacity: f, child: w));
   }
 
-  /// Just the picture, no chrome: shown inside the mini card and while the
-  /// card grows to full screen or shrinks back.
   Widget _dockStage(PlaybackEngine? c, Size size) {
     Widget inner;
     try {

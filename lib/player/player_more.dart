@@ -200,7 +200,6 @@ Future<void> showPlayerMoreSheet({
   );
 }
 
-
 class _SplitActionTile extends StatelessWidget {
   const _SplitActionTile({
     required this.icon,

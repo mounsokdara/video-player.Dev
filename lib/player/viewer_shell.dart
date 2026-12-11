@@ -12,8 +12,6 @@ import 'package:video_player_app/playback/session.dart';
 import 'package:video_player_app/player/player.dart';
 import 'package:video_player_app/player/player_route.dart';
 
-/// Host for [PlayerViewerActivity]: no library home, only the player.
-/// Back / exit finishes the Android activity so the other app is shown again.
 class ViewerShell extends StatefulWidget {
   const ViewerShell({super.key});
 

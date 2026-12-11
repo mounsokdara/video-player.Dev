@@ -4,9 +4,6 @@ import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/mini/mini_chrome.dart';
 import 'package:video_player_app/mini/mini_geom.dart';
 
-/// Preview of a mini player style for the settings list: only the mini player,
-/// built from the same widgets the player uses, at its real proportions and
-/// scaled evenly (never stretched), over a painted sample video frame.
 class MiniStylePreview extends StatelessWidget {
   const MiniStylePreview({super.key, required this.style});
 
@@ -62,7 +59,6 @@ class MiniStylePreview extends StatelessWidget {
     );
   }
 
-  /// The sample video, cropped to cover a box of any ratio.
   Widget _cover() {
     return const ClipRect(
       child: FittedBox(
@@ -233,7 +229,6 @@ class MiniStylePreview extends StatelessWidget {
   }
 }
 
-/// A painted stand-in for a video frame: sky, sun and two hills.
 class _FakeVideo extends StatelessWidget {
   const _FakeVideo();
 

@@ -120,7 +120,6 @@ class LibraryRefresh extends StatefulWidget {
 
   static final List<_LibraryRefreshState> _live = [];
 
-  /// Pulls the newest on-screen refresh indicator down by itself, same as a finger pull.
   static Future<void> pullDown() async {
     if (_live.isEmpty) return;
     await _live.last._indicator.currentState?.show();
@@ -365,9 +364,7 @@ Future<void> showItemsMenu(
   if (items.isEmpty && folders.isEmpty && files.isEmpty) return;
   final scheme = Theme.of(context).colorScheme;
   bool inFolder(String path) => folders.any((f) => path.startsWith('$f/'));
-  // Videos picked on their own (not already covered by a picked folder).
   final direct = items.where((e) => !inFolder(e.path)).toList();
-  // Every video the action reaches: the picked videos plus all videos inside the picked folders.
   final seen = <String>{};
   final all = <VideoItem>[
     ...items,
@@ -393,7 +390,6 @@ Future<void> showItemsMenu(
   final playLabel = many ? 'Play queue selected' : (folders.isNotEmpty ? 'Play queue' : 'Play');
   final allBookmarked = hasVideos && all.every((e) => e.bookmarked || appSettings.bookmarks.contains(e.path));
   final allPinned = hasVideos && all.every((e) => appSettings.pinned.contains(e.path));
-  // One standard menu for every long press (single item, folder, or multi-select): every action is always listed.
   await showAppSheet<void>(
     context: context,
     children: (ctx) => [
@@ -543,7 +539,7 @@ Future<void> showItemsMenu(
           } else {
             SlideSnackBar.show(
               context,
-              message: deletedMessage('Deleted $what', [...folders, ...files, ...direct.map((v) => v.path)]),
+              message: 'Deleted $what',
               behavior: SnackBarBehavior.floating,
             );
           }

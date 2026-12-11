@@ -1,9 +1,5 @@
 import 'dart:math' as math;
 
-/// One damped spring channel (x, y, width or scale).
-///
-/// Integrated by hand with fixed small steps so velocity carries over
-/// seamlessly from a finger release and the motion never jumps.
 class MiniSpring {
   MiniSpring(
     this.value, {
@@ -21,7 +17,6 @@ class MiniSpring {
   double _stiffness = 150;
   double _damping = 2 * 0.62 * math.sqrt(150);
 
-  /// [zeta] below 1 bounces, 1 is critically damped (no overshoot).
   void configure({required double stiffness, required double zeta}) {
     _stiffness = stiffness;
     _damping = 2 * zeta * math.sqrt(stiffness);

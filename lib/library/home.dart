@@ -32,7 +32,6 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final _snackHost = GlobalKey();
-  // Bumped on every setState so pushed routes (hidden tabs) rebuild with the shell's state.
   final _rebuild = ValueNotifier<int>(0);
 
   @override
@@ -229,9 +228,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
     _lastOpenPath = item.path;
     _lastOpenAt = now;
-    // content:// (and http/https) come from other apps via VIEW/SEND. They are not
-    // local File paths — File.existsSync is always false for them. Skip the missing
-    // check so a second (or first) open-from-another-app works without a disk copy.
     final isRemoteOrContent = item.path.startsWith('content:') ||
         item.path.startsWith('http:') ||
         item.path.startsWith('https:') ||
@@ -244,7 +240,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       }
       return;
     }
-    // This video is already in the dock (mini player): grow it, nothing else.
     final docked = _dock != null &&
         PlaybackSession.controller != null &&
         PlaybackSession.controller!.hasPlayer &&
@@ -275,14 +270,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     var list = playlist ?? visible;
     var i = list.indexWhere((v) => v.id == item.id);
-    // The list can be empty or no longer hold the tapped video (it may change
-    // during the awaits above). PlayerPage needs at least that one item.
     if (i < 0) {
       list = [item, ...list];
       i = 0;
     }
-    // One player lives in the dock card. It grows from the mini spot, so
-    // there is no route to push and no second video frame.
     setState(() {
       _dock = PlayerDockRequest(playlist: list, index: i, serial: ++_dockSerial);
     });
@@ -466,7 +457,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     } else if (mounted) {
       SlideSnackBar.show(
         context,
-        message: deletedMessage('Deleted $what', [...folders, ...loose, ...items.map((v) => v.path)]),
+        message: 'Deleted $what',
         behavior: SnackBarBehavior.floating,
       );
     }
@@ -530,7 +521,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       context,
       items: items,
       folders: folders,
-      // With folders in the selection, Delete removes everything selected (same routine as before).
       onDeleteAll: folders.isEmpty ? null : _deleteSelected,
       folderActions: folderActions,
       allowRename: true,
@@ -651,7 +641,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
-  /// The one place a tab page is built. The tab bar and the pushed (hidden-tab) route both use it.
   Widget _pageFor(String id, {bool pushed = false}) {
       switch (id) {
         case 'folders':
@@ -659,7 +648,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             canPop: folderPath == null,
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) return;
-              // The full player handles Back itself (it minimizes).
               if (PlaybackSession.dockFull) return;
               if (folderTrail.length <= 1) {
                 setState(() {
@@ -750,7 +738,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           );
       }
     }
-
 
   @override
   Widget build(BuildContext context) {
@@ -904,8 +891,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     ));
   }
 
-  /// The navigation bar slides down while the player opens and back up when
-  /// it minimizes. Driven by the dock, not by touch.
   Widget _slideAway(Widget bar) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final h = _navKey.currentContext?.size?.height ?? 0;
@@ -1352,10 +1337,8 @@ class FoldersHub extends StatelessWidget {
   final Future<void> Function(String)? onOverflow;
   final Future<void> Function() onRefresh;
 
-  /// Rescan after a folder action (delete, rename, paste...). Silent: no "No video found" message.
   final Future<void> Function()? onAutoRefresh;
 
-  /// Storage roots show their name ("Internal shared storage"), not the last path segment ("0").
   String _titleFor(String path) {
     if (path == appDataPath) return 'App data';
     for (final v in library.volumes) {
@@ -1638,7 +1621,6 @@ class FoldersHub extends StatelessWidget {
                 trailing: selecting ? Checkbox(value: isOn(), onChanged: (_) => toggle()) : null,
                 onLongPress: () async {
                   if (selecting && entry.kind != EntryKind.video) {
-                    // Multi-select: hold adds this folder/file and opens the selection menu for everything selected.
                     if (!isOn()) toggle();
                     await onSelectionHold?.call();
                   } else if (entry.kind == EntryKind.video) {

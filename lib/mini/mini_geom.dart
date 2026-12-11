@@ -10,8 +10,6 @@ class MiniGeom {
   static const defW = 200.0;
   static const minW = 120.0;
   static const maxW = 440.0;
-  // Card ratio (width / height) follows the video inside these limits:
-  // narrowest 9:19, widest 18:9.
   static const minAr = 9 / 19;
   static const maxAr = 18 / 9;
   static const sampleAr = 1.8;
@@ -169,11 +167,8 @@ class DockMetrics {
   final double navBottom;
 
   double get areaW => math.max(1.0, width - leftInset - rightInset);
-  // Pill: floats with side margins and a gap above the nav bar; the video
-  // fills all of it (cropped to cover).
   double get gap => pill ? MiniGeom.pillGap : 0.0;
   double get videoH0 => pill ? MiniGeom.pillH : MiniGeom.dockH - 2;
-  // The dock thumbnail has a locked size, the video is zoomed to fill it.
   double get videoW0 => pill ? miniW : videoH0 * MiniGeom.dockThumbAr;
   double get miniW => math.min(pill ? areaW - 2 * MiniGeom.pillSide : areaW, 460.0);
   double get shortH => pill ? videoH0 : math.min(120.0, videoH0 * 1.3);

@@ -16,7 +16,6 @@ class DeveloperLog {
     unawaited(AndroidBridge.debugLog(line));
   }
 
-  /// Crash / error reports for the console. On by default via [appSettings.consoleLogCrashes].
   static void appendCrash(String report) {
     if (!appSettings.consoleLogCrashes) return;
     final line = report.trim();

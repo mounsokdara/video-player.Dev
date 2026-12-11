@@ -7,7 +7,6 @@ class EqualizerController(
     activity: FlutterActivity,
     private val engine: () -> FlutterEngine?
 ) {
-    // The effects live in one shared holder, not in this activity.
     init {
         EqualizerHub.init(activity)
     }

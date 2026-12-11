@@ -20,9 +20,6 @@ import 'package:video_player_app/player/player_dock.dart';
 import 'package:video_player_app/playback/session.dart';
 import 'package:video_player_app/settings/settings.dart';
 
-/// The player dock: ONE card that holds the ONE player. It sits as a small
-/// mini player and grows to full screen with a spring (and shrinks back),
-/// so the video frame is never duplicated or rebuilt.
 class MiniPlayerOverlay extends StatefulWidget {
   const MiniPlayerOverlay({
     super.key,
@@ -43,18 +40,13 @@ class MiniPlayerOverlay extends StatefulWidget {
   final double leftInset;
   final double rightInset;
 
-  /// Height of the bottom navigation bar and width of the side rail. The card
-  /// is drawn behind them; both are 0 when there is none.
   final double navClipBottom;
   final double navClipLeft;
 
-  /// What to play inside the card.
   final PlayerDockRequest request;
 
-  /// The player changed something the library list shows (progress, etc).
   final VoidCallback onChanged;
 
-  /// The card finished closing; the host removes the dock.
   final VoidCallback onGone;
 
   @override
@@ -68,14 +60,12 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   final GlobalKey _cardKey = GlobalKey();
 
-  // One physics engine drives position, size and scale together.
   late final Ticker _ticker;
   final MiniSpring _sx = MiniSpring(0);
   final MiniSpring _sy = MiniSpring(0);
   final MiniSpring _sw = MiniSpring(MiniGeom.defW);
   final MiniSpring _sl =
       MiniSpring(1.0, restDistance: 0.0006, restVelocity: 0.02);
-  // Open amount: 0 is the mini card, 1 is the full screen player.
   final MiniSpring _se =
       MiniSpring(0, restDistance: 0.0008, restVelocity: 0.02);
   final PlayerDockLink _link = PlayerDockLink();
@@ -85,7 +75,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   bool _closingOut = false;
   bool _goneFired = false;
   bool _firstOpen = true;
-  // Slide up on open: 1 is fully below the screen, 0 is in place.
   final MiniSpring _ss =
       MiniSpring(1.0, restDistance: 0.0006, restVelocity: 0.01);
   VoidCallback? _hookExpand;
@@ -112,7 +101,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   final Map<int, Offset> _fingers = <int, Offset>{};
   final ValueNotifier<bool> _capture = ValueNotifier<bool>(false);
   bool _controlTouched = false;
-  // Tap overlay card: the in-frame controls are showing.
   bool _overlayOn = false;
   Timer? _overlayTimer;
   bool _downOnControl = false;
@@ -126,9 +114,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   Size? _lastScreen;
   Offset _lastFocal = Offset.zero;
-  // Docked bar drag: 0 none, 1 following up (opening), 2 following down (closing).
   int _dockMode = 0;
-  // Docked bar: 0 in place, 1 slid away (swipe down to close).
   final MiniSpring _sd = MiniSpring(0, restDistance: 0.004, restVelocity: 0.05);
   double _dockStartT = 0;
   double _dockAcc = 0;
@@ -159,7 +145,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _hookExpand = _expand;
     _hookClose = () {
       if (_closingOut) {
-        // Already closing without a stop (mini player off): still end playback.
         if (!_link.closing) {
           _link.closing = true;
           _link.detach?.call();
@@ -181,8 +166,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         dock: _link,
       ),
     );
-    // No mini player is showing, so a new video slides up from the bottom as
-    // the full player.
     _se.snap(1.0);
     _sl.snap(1.0);
     _link.open.value = 1.0;
@@ -247,7 +230,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   void _onTick() {
     if (!mounted) return;
     if (_gestureActive || _arrowDragging || _flying) return;
-    // The full player rebuilds itself; the card only follows the mini state.
     if (_wantFull && !_closingOut && _se.value > 0.999) return;
     final hi = MiniPhysics.maxWFor(_screen);
     if (_w > hi + 2) {
@@ -321,7 +303,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       leftInset: widget.leftInset,
       rightInset: widget.rightInset,
     );
-    // Scale position and size with the screen so rotation/resize stays relative.
     final scaleX = oldSize.width > 0 ? newSize.width / oldSize.width : 1.0;
     final scaleY = oldSize.height > 0 ? newSize.height / oldSize.height : 1.0;
     final newW = MiniPhysics.clampW(_w * scaleX, newSize);
@@ -431,7 +412,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _armOverlayTimer();
   }
 
-  /// The overlay hides itself after about three seconds while playing.
   void _armOverlayTimer() {
     _overlayTimer?.cancel();
     if (!_overlayOn) return;
@@ -481,7 +461,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final control = _controlTouched;
     _controlTouched = false;
     if (_dismissed) return;
-    // Pill dock: a touch during a transition is ignored, it never stops it.
     if (_isPill && _fingers.isEmpty && (_closingOut || _ticker.isActive)) return;
     _fingers[e.pointer] = e.position;
     if (_fingers.length == 1) {
@@ -530,8 +509,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (!_multi) _vel.addPosition(e.timeStamp, focal);
     _lastFocal = focal;
     if (_isDocked) {
-      // Drag up: widen, then rise, the edge following the finger. Drag down
-      // from the bar: slide it away. Same numbers as the docked mock-up.
       if ((focal - _gStartFocal).distance > _slop) _moved = true;
       if (_multi) return;
       if (_isPill) return;
@@ -588,7 +565,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     var release = Offset.zero;
     var widthRelease = 0.0;
     if (e is PointerUpEvent) {
-      // A pause before lifting means the user stopped: no fling.
       final idleMs = (e.timeStamp - _lastMoveStamp).inMilliseconds;
       if (idleMs <= MiniGeom.flingIdleMs) {
         if (_multi) {
@@ -642,11 +618,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _settle(release, widthRelease);
   }
 
-  /// Docked bar: swipe up opens the player, swipe down closes it.
   void _dockedRelease(Offset rel) {
     if (_isPill) {
-      // The pill never follows the finger: read the slide direction and let
-      // it expand or dismiss on its own.
       final d = _lastFocal - _gStartFocal;
       if (d.dy.abs() > d.dx.abs()) {
         if (d.dy < 0) {
@@ -695,8 +668,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         pill: _isPill,
       );
 
-  /// Open amount to the player page and the navigation bar. In the docked
-  /// style the page only starts to show once the bar has risen.
   void _syncProgress() {
     final e = _se.value.clamp(0.0, 1.0).toDouble();
     final open = _isDocked ? _dm().yT(e) : e;
@@ -704,7 +675,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     PlaybackSession.dockProgress.value = (open * (1 - _ss.value.clamp(0.0, 1.0))).toDouble();
   }
 
-  /// Spring the docked bar to open or back to the bar from wherever it is.
   void _dockSettle(bool open) {
     if (_closingOut) return;
     _sd
@@ -770,8 +740,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _dragSide = 0;
     _settle();
   }
-
-  // ---- physics engine -------------------------------------------------
 
   void _startTicker() {
     if (!_ticker.isActive) {
@@ -885,17 +853,12 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     gone?.call();
   }
 
-  // ---- open / close (mini card <-> full screen) ------------------------
-
-  // Cleared a microtask later so every Back handler of this press still sees
-  // the player as open and only the player reacts.
   void _releaseFull() {
     Future<void>.microtask(() {
       if (!_wantFull) PlaybackSession.dockFull = false;
     });
   }
 
-  /// Grow the mini card to the full player.
   void _expand() {
     if (_wantFull || _closingOut || _dismissed) return;
     _unpark(now: true);
@@ -920,8 +883,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     setState(() {});
   }
 
-  /// Shrink the full player back to the mini card (or close the card when
-  /// the in app mini player is switched off).
   void _minimize() {
     if (!_wantFull || _closingOut) return;
     if (!appSettings.inAppMiniplayer) {
@@ -947,9 +908,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     setState(() {});
   }
 
-  /// Close the card with a shrinking fade. With [stop] the playback ends too;
-  /// without it the player page hands the video to the background session
-  /// when it goes away, as before.
   void _beginClose({required bool stop}) {
     if (_closingOut) return;
     _closingOut = true;
@@ -973,7 +931,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       ..target = 0.0
       ..configure(stiffness: MiniGeom.closeK, zeta: MiniGeom.closeZ);
     if (slide && _se.value < 0.5) {
-      // Docked bar: slide down and fade, like a swipe away.
       _sd
         ..target = 1.0
         ..configure(stiffness: 420, zeta: 1.0);
@@ -988,10 +945,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     setState(() {});
   }
 
-  // ---- release / settle ----------------------------------------------
-
   Offset _project(Offset from, Offset velocity) {
-    // Where a flick would coast to under friction.
     final fx = FrictionSimulation(MiniGeom.flingDrag, from.dx, velocity.dx);
     final fy = FrictionSimulation(MiniGeom.flingDrag, from.dy, velocity.dy);
     return Offset(fx.finalX, fy.finalX);
@@ -1013,7 +967,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         probe.dy >= dismissThresholdY;
 
     if (!_multi && (fromPos.dy >= dismissThresholdY || flingDismiss)) {
-      // Swipe-down dismiss closes the mini player and stops playback via onClose.
       setState(() {
         _parked = false;
         _parkSide = 0;
@@ -1070,7 +1023,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     _fly(
       to: to,
       w: settledW,
-      // The soft, bouncy spring is kept for resizing; a drag snaps quickly.
       stiffness: MiniGeom.posK,
       zeta: MiniGeom.posZ,
       velocity: velocity,
@@ -1152,8 +1104,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     );
   }
 
-  /// The docked bar: widens, then rises to the full player. One card, one
-  /// player, laid out from the same numbers as the mock-up.
   Widget _buildDocked(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final m = _dm();
@@ -1181,8 +1131,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final left = ui.lerpDouble(m.leftInset + (m.areaW - m.miniW) / 2, 0, yT)!;
     final pageW = ui.lerpDouble(videoW, containerW, yT)!;
     final pageH = ui.lerpDouble(videoHx, m.height, yT)!;
-    // The pill grows from its own rounded shape to the screen; the docked bar
-    // reaches down behind the navigation bar.
     final cardH = yT > 0 ? math.max(_isPill ? pageH : m.height - top, 1.0) : compactH;
     final settled = yT >= 0.999;
 
@@ -1253,7 +1201,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                 behavior: HitTestBehavior.opaque,
                 onPointerDown: interactive
                     ? (ev) {
-                        // Only the video / bar strip drags the dock.
                         if (ev.localPosition.dy <= pageH) _onFingerDown(ev, onCard: true);
                       }
                     : null,

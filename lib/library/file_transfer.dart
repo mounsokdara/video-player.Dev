@@ -95,9 +95,6 @@ Future<bool> dirIsWritable(String dir) async {
   }
 }
 
-/// Copies or moves [sources] into [dir], reporting progress through [job] and stopping when it is cancelled.
-/// A cancelled or failed copy never leaves a half-written file or folder behind, and a move never deletes
-/// the source until the copy finished.
 Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) async {
   final result = PasteResult();
   final totals = <String, int>{};
@@ -209,7 +206,6 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
         tick(p.basename(src), i + 1, force: true);
         continue;
       } catch (_) {
-        // Other volume: fall through to copy, then delete the source.
       }
     }
 

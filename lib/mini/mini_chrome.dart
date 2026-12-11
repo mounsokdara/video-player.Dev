@@ -39,7 +39,6 @@ class MiniStickyArrow extends StatelessWidget {
   }
 }
 
-/// Scales its child down while a finger is on it.
 class MiniPressScale extends StatefulWidget {
   const MiniPressScale({super.key, required this.child});
 
@@ -73,9 +72,6 @@ class _MiniPressScaleState extends State<MiniPressScale> {
   }
 }
 
-/// Round translucent icon button used on the cards and on the pill. It marks
-/// the touch as a control press on pointer down, so the card never treats it
-/// as a tap on the card itself.
 class MiniRoundButton extends StatelessWidget {
   const MiniRoundButton({
     super.key,
@@ -117,7 +113,6 @@ class MiniRoundButton extends StatelessWidget {
   }
 }
 
-/// Thin playback line flush along the bottom edge of a video frame.
 class MiniProgressLine extends StatelessWidget {
   const MiniProgressLine({super.key, required this.value});
 
@@ -137,7 +132,6 @@ class MiniProgressLine extends StatelessWidget {
   }
 }
 
-/// The dark horizontal gradient the pill dock keeps its text readable with.
 const miniPillScrim = BoxDecoration(
   gradient: LinearGradient(
     begin: Alignment.centerLeft,
@@ -147,7 +141,6 @@ const miniPillScrim = BoxDecoration(
   ),
 );
 
-/// Footer strip of the Control card: rewind 10 s, play / pause, forward 10 s.
 class MiniTransportBar extends StatelessWidget {
   const MiniTransportBar({
     super.key,
@@ -188,8 +181,6 @@ class MiniTransportBar extends StatelessWidget {
   }
 }
 
-/// Footer strip of the Classic card: the title, then previous, play / pause and
-/// next. A narrow card keeps only the three evenly spaced buttons.
 class MiniClassicBar extends StatelessWidget {
   const MiniClassicBar({
     super.key,
@@ -252,8 +243,6 @@ class MiniClassicBar extends StatelessWidget {
   }
 }
 
-/// Footer strip of the Title card: title and channel on the left, play / pause
-/// and close on the right.
 class MiniTitleBar extends StatelessWidget {
   const MiniTitleBar({
     super.key,

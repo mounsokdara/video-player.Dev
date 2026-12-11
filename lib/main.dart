@@ -47,7 +47,6 @@ Future<void> main() async {
         'Public License, version 2.1 or later, reproduced below. FFmpeg is a trademark of Fabrice Bellard.\n\n$text',
       );
     } catch (_) {
-      // Asset missing in a broken build — do not break the whole license stream.
     }
   });
   await runZonedGuarded(() async {

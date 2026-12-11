@@ -50,7 +50,6 @@ class AudioFocusController(
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                     if (forceAlwaysPlay) {
-                        // Keep playing over transient focus loss from other apps.
                         return@post
                     }
                     resumeOnFocusGain = playing

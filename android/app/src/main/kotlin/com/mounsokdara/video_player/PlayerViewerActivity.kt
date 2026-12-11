@@ -12,7 +12,5 @@ class PlayerViewerActivity : MainActivity() {
     override fun launchState(): String = "external"
 
     override fun onUserLeaveHint() {
-        // Do not auto-enter PiP when the user leaves from an external open;
-        // finishing is handled by Flutter calling finishViewer().
     }
 }

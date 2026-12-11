@@ -584,7 +584,6 @@ class LibraryService {
         if (ad != bd) return ad ? -1 : 1;
         return p.basename(a.path).toLowerCase().compareTo(p.basename(b.path).toLowerCase());
       });
-      // App data is not media: show everything in it regardless of the media filters.
       final all = isAppDataPath(path);
       return ents.where((e) {
         final name = p.basename(e.path);
@@ -603,7 +602,6 @@ class LibraryService {
   }
 }
 
-/// The app's own data folder (parent of its cache dir), shown as a root in the Folders tab.
 String? appDataPath;
 
 final Future<String?> appDataRoot = _loadAppDataRoot();

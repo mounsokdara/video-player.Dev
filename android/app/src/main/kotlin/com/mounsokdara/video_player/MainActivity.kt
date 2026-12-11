@@ -722,7 +722,6 @@ open class MainActivity : FlutterActivity() {
             } catch (_: Exception) {
             }
         }
-        // If retriever produced no real media fields, try extractor (content:// often needs this).
         val dur0 = (map["durationMs"] as? Number)?.toLong() ?: 0L
         val w0 = (map["width"] as? Number)?.toInt() ?: 0
         if (map.isEmpty() || (dur0 <= 0L && w0 <= 0)) {
@@ -819,9 +818,6 @@ open class MainActivity : FlutterActivity() {
             else -> intent.data
         }
         if (uri == null) return
-        // Keep the temporary read grant from the sender for this activity instance.
-        // Without this, a second VIEW/SEND while we are already running often fails
-        // with SecurityException when MediaExtractor re-opens the content:// URI.
         try {
             val flags = intent.flags and
                 (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -832,7 +828,6 @@ open class MainActivity : FlutterActivity() {
                         Intent.FLAG_GRANT_READ_URI_PERMISSION
                     )
                 } catch (_: SecurityException) {
-                    // Not persistable (typical for plain VIEW/SEND). Temporary grant is enough.
                 } catch (_: Exception) {
                 }
             }
@@ -866,8 +861,6 @@ open class MainActivity : FlutterActivity() {
         when (uri.scheme) {
             "file" -> return uri.path
             "content", "android.resource" -> {
-                // Prefer the full URI string so NativePlayer.attach can call
-                // setDataSource(context, uri). No disk copy.
                 return uri.toString()
             }
             else -> {
@@ -876,7 +869,6 @@ open class MainActivity : FlutterActivity() {
             }
         }
     }
-
 
     /** Prefer a FileDescriptor for content:// — many providers fail with setDataSource(context, uri) alone. */
     private fun setRetrieverDataSource(retriever: MediaMetadataRetriever, path: String) {
@@ -1341,10 +1333,8 @@ open class MainActivity : FlutterActivity() {
      *  F-Droid builds never request the package-installer / unknown-apps permission. */
     private fun installApk(path: String?): String {
         if (path == null) return "failed"
-        // F-Droid channel must never request installer permission.
         if (BuildConfig.isFdroid) return "failed"
         return try {
-            // Only files inside our own cache/updates folder may be handed to the installer.
             val dir = File(cacheDir, "updates").canonicalFile
             val file = File(path).canonicalFile
             if (!file.path.startsWith(dir.path + File.separator) || !file.isFile) return "failed"
@@ -1363,7 +1353,6 @@ open class MainActivity : FlutterActivity() {
             "failed"
         }
     }
-
 
     /** Share files via FileProvider URIs — no copy into cache. */
     private fun sharePaths(paths: List<String>): Boolean {

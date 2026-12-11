@@ -32,11 +32,8 @@ Future<List<_Pkg>> _loadPackages() async {
       }
     }
   } catch (_) {
-    // Registry can fail if a single generator throws; keep going with assets.
   }
 
-  // Always try the bundled FFmpeg / LGPL text so the page is never empty
-  // just because LicenseRegistry was sparse in a given build.
   if (!map.containsKey('FFmpeg (libavcodec, libavutil)')) {
     try {
       final text = await rootBundle.loadString('assets/licenses/LGPL-2.1.txt');
@@ -50,7 +47,6 @@ Future<List<_Pkg>> _loadPackages() async {
     } catch (_) {}
   }
 
-  // Flutter framework notice when the registry did not supply it.
   if (!map.keys.any((k) => k.toLowerCase().contains('flutter'))) {
     add(
       'Flutter',
