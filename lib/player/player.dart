@@ -1197,6 +1197,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                     ),
                     itemCount: list.length,
                     onReorder: _reorderQueue,
+                    proxyDecorator: reorderProxyDecoratorOnDark,
                   ),
                 ),
               ],

@@ -21,8 +21,18 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
     repositories {
         google()
-        mavenCentral()
-        maven(url = "https://storage.googleapis.com/download.flutter.io")
+        // io.flutter:* engine artifacts (armeabi_v7a_release, arm64_v8a_release,
+        // ...) only ever exist on Flutter's own storage bucket below, never on
+        // Maven Central. Without this filter Gradle still tries Central first
+        // for them, and on CI runners that regularly means a 429 from Central
+        // (shared IP ranges get rate-limited) failing the whole build - no
+        // amount of retrying helps, since Central was never going to have it.
+        mavenCentral {
+            content { excludeGroup("io.flutter") }
+        }
+        maven(url = "https://storage.googleapis.com/download.flutter.io") {
+            content { includeGroup("io.flutter") }
+        }
     }
 }
 
