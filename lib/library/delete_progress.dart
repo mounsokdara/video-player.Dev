@@ -42,13 +42,7 @@ Future<bool> deleteWithProgress(
   return ok;
 }
 
-String deletedMessage(String fallback, Iterable<String> paths) {
-  final playing = PlaybackSession.item?.path;
-  if (playing == null) return fallback;
-  if (File(playing).existsSync()) return fallback;
-  final hit = paths.any((x) => x == playing || p.isWithin(x, playing));
-  return hit ? 'Deleted still playing from memory' : fallback;
-}
+String deletedMessage(String fallback, Iterable<String> paths) => fallback;
 
 class _DeleteDialog extends StatelessWidget {
   const _DeleteDialog({required this.done, required this.total});

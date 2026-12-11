@@ -149,9 +149,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   final GlobalKey _ytVideoKey = GlobalKey();
   final ScrollController _ytScroll = ScrollController();
   final ValueNotifier<int> _posTick = ValueNotifier<int>(0);
+  late List<VideoItem> _playlist;
+  VoidCallback? _prevSessionMutated;
+  VoidCallback? _wrappedMutated;
 
-  VideoItem get item => widget.playlist[index];
-  List<VideoItem> get list => widget.playlist;
+  VideoItem get item => _playlist[index.clamp(0, _playlist.isEmpty ? 0 : _playlist.length - 1)];
+  List<VideoItem> get list => _playlist;
   bool get _watch => appSettings.playlistStyle == PlaylistUiStyle.youtube && _ytMaxAnim.value < 0.85;
   bool get _busyGesture => _pinching || _gesture == 'pan' || _gesture == 'hold' || _gesture == 'pinch';
 
@@ -171,6 +174,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       }
     });
     WidgetsBinding.instance.addObserver(this);
+    _playlist = List<VideoItem>.from(widget.playlist);
+    _prevSessionMutated = PlaybackSession.onMutated;
+    _wrappedMutated = () {
+      _prevSessionMutated?.call();
+      if (mounted) _syncPlaylistFromSession();
+    };
+    PlaybackSession.onMutated = _wrappedMutated;
     final dockLink = widget.dock;
     if (dockLink != null) {
       _full = dockLink.full;
@@ -487,7 +497,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     final leaving = PlaybackSession.item?.path;
     if (PlaybackSession.isMissingSource(item.path) && item.path != leaving) {
       PlaybackSession.markDeleted([item.path]);
-      if (mounted) setState(() {});
+      _syncPlaylistFromSession();
       if (list.length > 1 && appSettings.playMode != PlayMode.noAutoplay) {
         await _next();
       }
@@ -540,6 +550,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       if (leaving != null && PlaybackSession.isDeleted(leaving) && leaving != item.path) {
         PlaybackSession.markDeleted([leaving]);
       }
+      _syncPlaylistFromSession();
       _openFails = 0;
       _endedLatch = false;
       _openedAt = DateTime.now();
@@ -829,6 +840,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
 
   @override
   void dispose() {
+    if (PlaybackSession.onMutated == _wrappedMutated) {
+      PlaybackSession.onMutated = _prevSessionMutated;
+    }
+    _wrappedMutated = null;
+    _prevSessionMutated = null;
     _endRecheck?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     hideTimer?.cancel();
@@ -1611,13 +1627,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    PlaybackSession.isDeleted(v.path)
-                        ? 'Deleted  ·  still playing from memory'
-                        : '${formatDuration(v.duration)}  ·  ${formatBytes(v.size)}',
-                    style: TextStyle(
-                      color: PlaybackSession.isDeleted(v.path) ? scheme.error : scheme.onSurfaceVariant,
-                      fontSize: 12,
-                    ),
+                    '${formatDuration(v.duration)}  ·  ${formatBytes(v.size)}',
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
                   ),
                 ],
               ),
@@ -2072,7 +2083,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
           } else if (mounted) {
             SlideSnackBar.show(
               context,
-              message: 'Deleted still playing from memory',
+              message: 'Deleted',
               behavior: SnackBarBehavior.floating,
             );
           }

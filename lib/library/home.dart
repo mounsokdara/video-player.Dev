@@ -1609,7 +1609,13 @@ class FoldersHub extends StatelessWidget {
                     final playlist = ents.whereType<File>().where((f) => looksLikeVideo(f.path)).map((f) => Entry(f, parent: path).item!).toList();
                     await onOpen(entry.item!, playlist: playlist);
                   case EntryKind.other:
-                    await openInOtherApp(context, entry.path);
+                    if (context.mounted) {
+                      SlideSnackBar.show(
+                        context,
+                        message: 'Unable to play video cuz your file is an unsupported format bro',
+                        behavior: SnackBarBehavior.floating,
+                      );
+                    }
                 }
               }
 
