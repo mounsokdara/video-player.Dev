@@ -504,7 +504,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     if (mounted) setState(() {});
   }
 
-  Future<void> _openCurrent  Future<void> _openCurrent() async {
+  Future<void> _openCurrent() async {
     final gen = ++_playerGen;
     ready = false;
     _endedLatch = false;
