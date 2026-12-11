@@ -5,16 +5,6 @@ allprojects {
         maven {
             url = uri("https://storage.googleapis.com/download.flutter.io")
         }
-        exclusiveContent {
-            forRepository {
-                maven {
-                    url = uri("https://storage.googleapis.com/download.flutter.io")
-                }
-            }
-            filter {
-                includeGroup("io.flutter")
-            }
-        }
     }
 }
 

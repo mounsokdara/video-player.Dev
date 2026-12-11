@@ -62,30 +62,9 @@ jobs:
           cat > ~/.gradle/init.d/repos.init.gradle.kts <<'KTS'
           beforeSettings {
               pluginManagement.repositories {
+                  google()
+                  mavenCentral()
                   gradlePluginPortal()
-                  google()
-                  mavenCentral()
-                  maven { url = uri("https://plugins.gradle.org/m2/") }
-              }
-          }
-          settingsEvaluated {
-              pluginManagement.repositories {
-                  gradlePluginPortal()
-                  google()
-                  mavenCentral()
-                  maven { url = uri("https://plugins.gradle.org/m2/") }
-              }
-          }
-          allprojects {
-              buildscript.repositories {
-                  google()
-                  mavenCentral()
-                  maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
-              }
-              repositories {
-                  google()
-                  mavenCentral()
-                  maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
               }
           }
           KTS
@@ -249,30 +228,9 @@ jobs:
           cat > ~/.gradle/init.d/repos.init.gradle.kts <<'KTS'
           beforeSettings {
               pluginManagement.repositories {
+                  google()
+                  mavenCentral()
                   gradlePluginPortal()
-                  google()
-                  mavenCentral()
-                  maven { url = uri("https://plugins.gradle.org/m2/") }
-              }
-          }
-          settingsEvaluated {
-              pluginManagement.repositories {
-                  gradlePluginPortal()
-                  google()
-                  mavenCentral()
-                  maven { url = uri("https://plugins.gradle.org/m2/") }
-              }
-          }
-          allprojects {
-              buildscript.repositories {
-                  google()
-                  mavenCentral()
-                  maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
-              }
-              repositories {
-                  google()
-                  mavenCentral()
-                  maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
               }
           }
           KTS
