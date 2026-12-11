@@ -1,6 +1,12 @@
 ## v1.0.6
 
 ## Added
+- Fullscreen playlist sheet for the YouTube player theme (drag handle, works while maximized)
+- Drag handle to reorder playlist items
+- Long-press a playlist row for the same bottom sheet menu as the library
+- Swipe left on a playlist row to remove it from the queue
+- Add to current playlist from Up next and the playlist sheet
+
 - Seven mini player styles in Theme: Classic card, Title card, Bottom dock, Pill dock, Tap overlay, Control card and Corner card, each with a live preview of the real controls
 - Force always play toggle; prevent auto pause 
 - Copy / move progress UI with file size, timer, speed, item count (1/9), cancel, keep screen on, and a Background button that hides the dialog without battery permission

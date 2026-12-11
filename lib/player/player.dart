@@ -24,6 +24,7 @@ import 'package:video_player_app/core/developer_log.dart';
 import 'package:video_player_app/player/hud.dart';
 import 'package:video_player_app/core/insets.dart';
 import 'package:video_player_app/library/library.dart';
+import 'package:video_player_app/main.dart' show library;
 import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/player/render_sheet.dart';
 import 'package:video_player_app/player/player_dock.dart';
@@ -1179,14 +1180,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                 ),
                 SliverPadding(
                   padding: EdgeInsets.only(bottom: 24 + pad.bottom),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (_, i) => Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _dockFadeUi(_watchQueueTile(i, scheme)),
-                      ),
-                      childCount: list.length,
+                  sliver: SliverReorderableList(
+                    itemBuilder: (_, i) => Padding(
+                      key: ValueKey('yt-q-${list[i].path}'),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: _dockFadeUi(_watchQueueTile(i, scheme)),
                     ),
+                    itemCount: list.length,
+                    onReorder: _reorderQueue,
                   ),
                 ),
               ],
@@ -1578,11 +1579,163 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     );
   }
 
+
+  void _commitQueue(List<VideoItem> next, {String? keepPath}) {
+    final keep = keepPath ?? item.path;
+    _queue = List<VideoItem>.from(next);
+    if (_queue.isEmpty) return;
+    final i = _queue.indexWhere((v) => v.path == keep);
+    index = i >= 0 ? i : index.clamp(0, _queue.length - 1);
+    PlaybackSession.playlist = List<VideoItem>.from(_queue);
+    PlaybackSession.index = index;
+    if (mounted) setState(() {});
+  }
+
+  void _removeFromQueueAt(int i) {
+    if (i < 0 || i >= list.length || list.length <= 1) return;
+    final removed = list[i];
+    final wasCurrent = i == index || removed.path == item.path;
+    final next = List<VideoItem>.from(list)..removeAt(i);
+    var keep = item.path;
+    if (wasCurrent) {
+      keep = next[i.clamp(0, next.length - 1)].path;
+    }
+    _commitQueue(next, keepPath: keep);
+    if (wasCurrent) unawaited(_openCurrent());
+  }
+
+  void _reorderQueue(int oldIndex, int newIndex) {
+    if (newIndex > oldIndex) newIndex -= 1;
+    if (oldIndex < 0 || oldIndex >= list.length) return;
+    if (newIndex < 0 || newIndex >= list.length) return;
+    final keep = item.path;
+    final next = List<VideoItem>.from(list);
+    final moved = next.removeAt(oldIndex);
+    next.insert(newIndex, moved);
+    _commitQueue(next, keepPath: keep);
+  }
+
+  Future<void> _queueItemMenu(VideoItem v) async {
+    if (!mounted) return;
+    await showItemsMenu(
+      context,
+      items: [v],
+      onChanged: () {
+        if (mounted) setState(() {});
+        widget.onChanged();
+      },
+      onPlay: (list) {
+        final i = this.list.indexWhere((x) => x.path == list.first.path);
+        if (i >= 0) {
+          index = i;
+          unawaited(_openCurrent());
+        }
+      },
+    );
+  }
+
+  Future<void> _addToCurrentPlaylist() async {
+    if (!mounted) return;
+    final existing = {for (final v in list) v.path};
+    final candidates = [
+      for (final v in library.videos)
+        if (!existing.contains(v.path)) v,
+    ];
+    if (candidates.isEmpty) {
+      if (mounted) {
+        SlideSnackBar.show(context, message: 'No more videos to add', behavior: SnackBarBehavior.floating);
+      }
+      return;
+    }
+    final selected = await showModalBottomSheet<List<VideoItem>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) {
+        final chosen = <String>{};
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            final h = MediaQuery.sizeOf(ctx).height * 0.72;
+            return SizedBox(
+              height: h,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text('Add to playlist', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                        ),
+                        TextButton(
+                          onPressed: chosen.isEmpty
+                              ? null
+                              : () {
+                                  final out = [
+                                    for (final v in candidates)
+                                      if (chosen.contains(v.path)) v,
+                                  ];
+                                  Navigator.pop(ctx, out);
+                                },
+                          child: Text('Add (${chosen.length})'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: candidates.length,
+                      itemBuilder: (_, i) {
+                        final v = candidates[i];
+                        final on = chosen.contains(v.path);
+                        return CheckboxListTile(
+                          value: on,
+                          secondary: SizedBox(width: 56, height: 36, child: VideoThumb(item: v, radius: 6)),
+                          title: Text(v.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          subtitle: Text('${formatDuration(v.duration)}  ·  ${formatBytes(v.size)}'),
+                          onChanged: (vOn) {
+                            setLocal(() {
+                              if (vOn == true) {
+                                chosen.add(v.path);
+                              } else {
+                                chosen.remove(v.path);
+                              }
+                            });
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    if (selected == null || selected.isEmpty || !mounted) return;
+    final keep = item.path;
+    _commitQueue([...list, ...selected], keepPath: keep);
+    SlideSnackBar.show(context, message: 'Added ${selected.length}', behavior: SnackBarBehavior.floating);
+  }
+
   Widget _watchUpNextHeader() {
     final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         const Expanded(child: Text('Up next', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+        IconButton(
+          tooltip: 'Add to playlist',
+          onPressed: () => unawaited(_addToCurrentPlaylist()),
+          icon: Icon(Icons.playlist_add, color: scheme.primary),
+        ),
+        IconButton(
+          tooltip: 'Playlist',
+          onPressed: () => unawaited(_playlist()),
+          icon: Icon(Icons.queue_music, color: scheme.primary),
+        ),
         PopupMenuButton<PlayMode>(
           tooltip: 'Order',
           onSelected: (m) {
@@ -1619,60 +1772,86 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     final v = list[i];
     final current = i == index;
     final gone = PlaybackSession.isDeleted(v.path) && !current;
-    return InkWell(
-      onTap: gone
-          ? null
-          : () {
-              if (i == index) return;
-              index = i;
-              unawaited(_openCurrent());
-            },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 120,
-              height: 68,
-              child: Stack(
-                fit: StackFit.expand,
+    final tile = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          ReorderableDragStartListener(
+            index: i,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(Icons.drag_handle, color: scheme.onSurfaceVariant),
+            ),
+          ),
+          Expanded(
+            child: InkWell(
+              onTap: gone
+                  ? null
+                  : () {
+                      if (i == index) return;
+                      index = i;
+                      unawaited(_openCurrent());
+                    },
+              onLongPress: () => unawaited(_queueItemMenu(v)),
+              child: Row(
                 children: [
-                  VideoThumb(item: v, radius: 8),
-                  if (current)
-                    const ColoredBox(
-                      color: Color(0x66000000),
-                      child: Center(child: Icon(Icons.equalizer, color: Colors.white)),
+                  SizedBox(
+                    width: 96,
+                    height: 54,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        VideoThumb(item: v, radius: 8),
+                        if (current)
+                          const ColoredBox(
+                            color: Color(0x66000000),
+                            child: Center(child: Icon(Icons.equalizer, color: Colors.white)),
+                          ),
+                      ],
                     ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          v.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontWeight: current ? FontWeight.w700 : FontWeight.w600, height: 1.25),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          PlaybackSession.isDeleted(v.path)
+                              ? 'Deleted  ·  still playing from memory'
+                              : '${formatDuration(v.duration)}  ·  ${formatBytes(v.size)}',
+                          style: TextStyle(
+                            color: PlaybackSession.isDeleted(v.path) ? scheme.error : scheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    v.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontWeight: current ? FontWeight.w700 : FontWeight.w600, height: 1.25),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    PlaybackSession.isDeleted(v.path)
-                        ? 'Deleted  ·  still playing from memory'
-                        : '${formatDuration(v.duration)}  ·  ${formatBytes(v.size)}',
-                    style: TextStyle(
-                      color: PlaybackSession.isDeleted(v.path) ? scheme.error : scheme.onSurfaceVariant,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
+    );
+    return Dismissible(
+      key: ValueKey('q-${v.path}'),
+      direction: list.length > 1 ? DismissDirection.endToStart : DismissDirection.none,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        color: scheme.errorContainer,
+        child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
+      ),
+      onDismissed: (_) => _removeFromQueueAt(i),
+      child: tile,
     );
   }
 

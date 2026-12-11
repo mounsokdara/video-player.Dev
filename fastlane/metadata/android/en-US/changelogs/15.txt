@@ -1,3 +1,8 @@
+• Fullscreen playlist sheet on YouTube theme (drag handle)
+• Reorder playlist with drag handles
+• Long-press playlist row for the item menu
+• Swipe left to remove from playlist
+• Add videos to the current playlist
 ## v1.0.6
 
 ## Added
