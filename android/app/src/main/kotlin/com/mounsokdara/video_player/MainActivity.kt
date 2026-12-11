@@ -191,6 +191,11 @@ open class MainActivity : FlutterActivity() {
                         "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                         "installApk" -> result.success(installApk(call.argument<String>("path")))
                         "openWithOtherApp" -> result.success(openWithOtherApp(call.argument<String>("path")))
+                        "sharePaths" -> {
+                            @Suppress("UNCHECKED_CAST")
+                            val paths = call.argument<List<String>>("paths") ?: emptyList()
+                            result.success(sharePaths(paths))
+                        }
                         "hasAllFilesAccess" -> {
                             result.success(
                                 if (Build.VERSION.SDK_INT >= 30)
@@ -1334,6 +1339,43 @@ open class MainActivity : FlutterActivity() {
             "started"
         } catch (_: Throwable) {
             "failed"
+        }
+    }
+
+
+    /** Share files via FileProvider URIs — no copy into cache. */
+    private fun sharePaths(paths: List<String>): Boolean {
+        val existing = paths.map { File(it) }.filter { it.exists() && it.isFile }
+        if (existing.isEmpty()) return false
+        val uris = ArrayList<android.net.Uri>()
+        for (f in existing) {
+            val u = shareUri(f) ?: continue
+            uris.add(u)
+        }
+        if (uris.isEmpty()) return false
+        return try {
+            val intent = if (uris.size == 1) {
+                val mime = mimeOfFile(existing.first())
+                Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(Intent.EXTRA_STREAM, uris[0])
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    clipData = android.content.ClipData.newUri(contentResolver, existing.first().name, uris[0])
+                }
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "*/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    val clip = android.content.ClipData.newUri(contentResolver, "files", uris[0])
+                    for (i in 1 until uris.size) clip.addItem(android.content.ClipData.Item(uris[i]))
+                    clipData = clip
+                }
+            }
+            startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 

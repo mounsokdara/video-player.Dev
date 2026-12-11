@@ -455,7 +455,7 @@ Future<void> showItemsMenu(
         onTap: () async {
           Navigator.pop(ctx);
           if (!hasVideos) return noVideos();
-          await SharePlus.instance.share(ShareParams(files: all.map((e) => XFile(e.path)).toList()));
+          await AndroidBridge.sharePaths(all.map((e) => e.path).toList());
           onDone?.call();
         },
       ),

@@ -71,6 +71,16 @@ class AndroidBridge {
     }
   }
 
+  /// Share files in place via FileProvider (no copy into app cache).
+  static Future<bool> sharePaths(List<String> paths) async {
+    if (paths.isEmpty) return false;
+    try {
+      return await _ch.invokeMethod<bool>('sharePaths', {'paths': paths}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> openCaptionSettings() async {
     try {
       await _ch.invokeMethod<bool>('openCaptionSettings');

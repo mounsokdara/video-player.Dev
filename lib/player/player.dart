@@ -2138,7 +2138,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
           );
         }
       case 'share':
-        await SharePlus.instance.share(ShareParams(files: [XFile(item.path)], title: item.title));
+        await AndroidBridge.sharePaths([item.path]);
       case 'properties':
         await showProperties(context, item);
       case 'navbar':

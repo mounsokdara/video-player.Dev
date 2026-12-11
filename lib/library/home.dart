@@ -485,7 +485,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _shareSelected() async {
     final items = library.videos.where((v) => selected.contains(v.id)).toList();
     if (items.isEmpty) return;
-    await SharePlus.instance.share(ShareParams(files: items.map((e) => XFile(e.path)).toList()));
+    final ok = await AndroidBridge.sharePaths(items.map((e) => e.path).toList());
+    if (!ok && mounted) {
+      SlideSnackBar.show(context, message: 'Could not share', behavior: SnackBarBehavior.floating);
+    }
   }
 
   List<VideoItem> _selectedVideos() {
