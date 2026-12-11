@@ -416,26 +416,48 @@ Future<void> showItemsMenu(
           onDone?.call();
         },
       ),
-      if (hasVideos && (PlaybackSession.item != null || PlaybackSession.playlist.isNotEmpty))
-        ListTile(
-          leading: const Icon(Icons.playlist_add),
-          title: const Text('Add to current playlist'),
-          onTap: () {
-            Navigator.pop(ctx);
-            if (!hasVideos) return noVideos();
-            final before = PlaybackSession.playlist.length;
-            PlaybackSession.appendToPlaylist(all);
-            final n = PlaybackSession.playlist.length - before;
-            if (context.mounted) {
-              SlideSnackBar.show(
-                context,
-                message: n > 0 ? 'Added $n to playlist' : 'Already in playlist',
-                behavior: SnackBarBehavior.floating,
-              );
-            }
-            onChanged();
-          },
-        ),
+      if (hasVideos && (PlaybackSession.item != null || PlaybackSession.playlist.isNotEmpty)) ...[
+        if (all.every((v) => PlaybackSession.isInPlaylist(v.path)))
+          ListTile(
+            leading: const Icon(Icons.playlist_remove),
+            title: Text(all.length == 1 ? 'Remove from playlist' : 'Remove from playlist'),
+            onTap: () {
+              Navigator.pop(ctx);
+              final paths = [for (final v in all) v.path];
+              final before = PlaybackSession.playlist.length;
+              PlaybackSession.removeFromPlaylist(paths);
+              final n = before - PlaybackSession.playlist.length;
+              if (context.mounted) {
+                SlideSnackBar.show(
+                  context,
+                  message: n > 0 ? 'Removed $n from playlist' : 'Nothing to remove',
+                  behavior: SnackBarBehavior.floating,
+                );
+              }
+              onChanged();
+            },
+          )
+        else
+          ListTile(
+            leading: const Icon(Icons.playlist_add),
+            title: const Text('Add to current playlist'),
+            onTap: () {
+              Navigator.pop(ctx);
+              if (!hasVideos) return noVideos();
+              final before = PlaybackSession.playlist.length;
+              PlaybackSession.appendToPlaylist(all);
+              final n = PlaybackSession.playlist.length - before;
+              if (context.mounted) {
+                SlideSnackBar.show(
+                  context,
+                  message: n > 0 ? 'Added $n to playlist' : 'Already in playlist',
+                  behavior: SnackBarBehavior.floating,
+                );
+              }
+              onChanged();
+            },
+          ),
+      ],
       ListTile(
         leading: const Icon(Icons.drive_file_rename_outline),
         title: const Text('Rename'),

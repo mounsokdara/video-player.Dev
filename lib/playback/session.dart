@@ -462,6 +462,27 @@ class PlaybackSession {
     onMutated?.call();
   }
 
+  static bool isInPlaylist(String path) => playlist.any((v) => v.path == path);
+
+  static void removeFromPlaylist(Iterable<String> paths) {
+    final drop = paths.toSet();
+    if (drop.isEmpty) return;
+    final keepPlaying = item?.path;
+    final before = playlist.length;
+    playlist = [
+      for (final v in playlist)
+        if (v.path == keepPlaying || !drop.contains(v.path)) v,
+    ];
+    if (playlist.length == before) return;
+    if (keepPlaying != null) {
+      final i = playlist.indexWhere((v) => v.path == keepPlaying);
+      if (i >= 0) index = i;
+    } else if (index >= playlist.length) {
+      index = playlist.isEmpty ? 0 : playlist.length - 1;
+    }
+    onMutated?.call();
+  }
+
   static void markDeleted(Iterable<String> paths) {
     for (final path in paths) {
       if (path.isEmpty) continue;
