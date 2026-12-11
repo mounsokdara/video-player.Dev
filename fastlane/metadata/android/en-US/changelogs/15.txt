@@ -24,6 +24,7 @@
 • removed the built-in flutter leftover stackbar
 • the stackbar no longer stay behind mini player
 • Notify you unsupprted format lol
+• Deleted video is still be able to open by clicking mini player instead of fail, in da playlist it will mark as deleted onces you switches, the video automaticly removed from da playlist
 ## Fixed
 • When you rotate your phone to horizontal reverse, the navigation bar had too much empty space.
 • Sticky mini player safe zone including sticky arrow
