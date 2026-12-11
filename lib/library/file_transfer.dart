@@ -81,6 +81,19 @@ String _uniqueDest(String dir, String name, {required bool isDir}) {
 
 bool _exists(String path) => FileSystemEntity.typeSync(path, followLinks: false) != FileSystemEntityType.notFound;
 
+Future<bool> dirIsWritable(String dir) async {
+  try {
+    final d = Directory(dir);
+    if (!await d.exists()) return false;
+    final probe = File(p.join(dir, '.vp_write_${DateTime.now().microsecondsSinceEpoch}'));
+    await probe.writeAsBytes(const [0], flush: true);
+    await probe.delete();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Copies or moves [sources] into [dir], reporting progress through [job] and stopping when it is cancelled.
 /// A cancelled or failed copy never leaves a half-written file or folder behind, and a move never deletes
 /// the source until the copy finished.

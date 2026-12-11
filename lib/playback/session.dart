@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -436,6 +437,26 @@ class PlaybackSession {
 
   static bool isDeleted(String? path) => path != null && deletedPaths.contains(path);
 
+  static bool isMissingSource(String path) {
+    if (deletedPaths.contains(path)) return true;
+    try {
+      return !File(path).existsSync();
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static bool isMissingOpenError(Object e) {
+    final s = e.toString().toLowerCase();
+    return s.contains('failed to instantiate extractor') ||
+        s.contains('nosuchfile') ||
+        s.contains('enoent') ||
+        s.contains('no such file') ||
+        s.contains('file not found') ||
+        s.contains('cannot open file') ||
+        s.contains('read-only file system');
+  }
+
   static void markDeleted(Iterable<String> paths) {
     for (final path in paths) {
       if (path.isEmpty) continue;
@@ -513,6 +534,11 @@ class PlaybackSession {
 
   static Future<bool> swapTo(VideoItem next, {required List<VideoItem> list, required int at, bool forceSoftware = false}) async {
     if (_busy) return false;
+    final leaving = item?.path;
+    if (isMissingSource(next.path) && next.path != item?.path) {
+      markDeleted([next.path]);
+      return false;
+    }
     _busy = true;
     _endedLatch = true;
     final existing = controller;
@@ -542,12 +568,20 @@ class PlaybackSession {
       _listen();
       await engine.play();
       _endedLatch = false;
+      if (leaving != null && deletedPaths.contains(leaving) && leaving != next.path) {
+        _dropDeletedExcept(next.path);
+      }
       onMutated?.call();
       await AndroidBridge.preparePreview(next.path);
       await applyOutput(engine, next);
       return true;
     } catch (e, s) {
-      CrashLog.record('PLAY', '$e', s);
+      if (isMissingOpenError(e) || isMissingSource(next.path)) {
+        markDeleted([next.path]);
+        await CrashLog.breadcrumb('Open skipped missing ${next.path}: $e');
+      } else {
+        CrashLog.record('PLAY', '$e', s);
+      }
       if (created != null) {
         try {
           await created.close();

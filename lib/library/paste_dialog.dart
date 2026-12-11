@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:video_player_app/library/file_transfer.dart';
+import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/main.dart' show library;
 import 'package:video_player_app/native/android_bridge.dart';
@@ -12,6 +13,16 @@ PasteJob? _activeJob;
 BuildContext? _activeCtx;
 
 Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
+  if (!await dirIsWritable(dir)) {
+    if (context.mounted) {
+      SlideSnackBar.show(
+        context,
+        message: 'Destination is read-only',
+        behavior: SnackBarBehavior.floating,
+      );
+    }
+    return PasteResult()..failed = 1;
+  }
   final job = PasteJob(cut: library.clipCut);
   _activeJob = job;
   _activeCtx = context;

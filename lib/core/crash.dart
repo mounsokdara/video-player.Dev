@@ -185,7 +185,7 @@ class CrashLog {
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: log));
                   if (c.mounted) {
-                    SlideSnackBar.show(c, message: 'Copied. Paste it in chat.', behavior: SnackBarBehavior.floating);
+                    SlideSnackBar.show(c, message: 'Copied', behavior: SnackBarBehavior.floating);
                   }
                 },
                 child: const Text('Copy'),

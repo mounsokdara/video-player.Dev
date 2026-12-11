@@ -484,6 +484,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     _gesture = '';
     _posTick.value = 0;
     if (mounted) setState(() {});
+    final leaving = PlaybackSession.item?.path;
+    if (PlaybackSession.isMissingSource(item.path) && item.path != leaving) {
+      PlaybackSession.markDeleted([item.path]);
+      if (mounted) setState(() {});
+      if (list.length > 1 && appSettings.playMode != PlayMode.noAutoplay) {
+        await _next();
+      }
+      return;
+    }
     final existing = vc;
     PlaybackEngine? opened;
     try {
@@ -528,6 +537,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       }
       vc = engine;
       PlaybackSession.bind(engine, item);
+      if (leaving != null && PlaybackSession.isDeleted(leaving) && leaving != item.path) {
+        PlaybackSession.markDeleted([leaving]);
+      }
       _openFails = 0;
       _endedLatch = false;
       _openedAt = DateTime.now();
@@ -553,10 +565,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       }
       if (mounted) setState(() => ready = false);
       if (mounted && gen == _playerGen) {
+        final missing = PlaybackSession.isMissingOpenError(e) || PlaybackSession.isMissingSource(item.path);
+        if (missing) {
+          PlaybackSession.markDeleted([item.path]);
+        }
         _openFails++;
         if (_openFails < list.length && appSettings.playMode != PlayMode.noAutoplay) {
           await _next();
-        } else {
+        } else if (!missing) {
           CrashLog.record('PLAY', '$e', s);
         }
       }
@@ -1552,12 +1568,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   Widget _watchQueueTile(int i, ColorScheme scheme) {
     final v = list[i];
     final current = i == index;
+    final gone = PlaybackSession.isDeleted(v.path) && !current;
     return InkWell(
-      onTap: () {
-        if (i == index) return;
-        index = i;
-        unawaited(_openCurrent());
-      },
+      onTap: gone
+          ? null
+          : () {
+              if (i == index) return;
+              index = i;
+              unawaited(_openCurrent());
+            },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(

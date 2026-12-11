@@ -61,6 +61,9 @@ class LibraryService {
         ? List<String>.from(clipPaths)
         : (clipPath == null || clipPath!.isEmpty ? <String>[] : [clipPath!]);
     if (sources.isEmpty) return PasteResult()..failed = 1;
+    if (!await dirIsWritable(dir)) {
+      return PasteResult()..failed = sources.length;
+    }
     final res = await transferAll(sources, dir, job ?? PasteJob(cut: clipCut));
 
     for (final (from, to) in res.moved) {
