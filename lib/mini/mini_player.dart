@@ -1427,10 +1427,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     } else {
       arrowLeft = 0;
     }
-    final safeY = _safe;
-    final arrowTop = (pos.dy + h / 2 - MiniGeom.arrowH / 2)
-        .clamp(safeY.top, math.max(safeY.top, safeY.bottom - MiniGeom.arrowH))
-        .toDouble();
+    // The arrow follows the card, so it goes wherever you drag it. Only the
+    // park spring on release puts it back inside the safe zone.
+    final arrowTop = pos.dy + h / 2 - MiniGeom.arrowH / 2;
 
     var dismissProgress = 1.0;
     if (pos.dy > _screen.height - h) {
