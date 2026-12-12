@@ -29,6 +29,7 @@ class MiniPlayerOverlay extends StatefulWidget {
     this.rightInset = 0,
     this.navClipBottom = 0,
     this.navClipLeft = 0,
+    this.navClipRight = 0,
     required this.request,
     required this.onChanged,
     required this.onGone,
@@ -42,6 +43,10 @@ class MiniPlayerOverlay extends StatefulWidget {
 
   final double navClipBottom;
   final double navClipLeft;
+
+  /// Width of the system navigation bar when it sits on the right (landscape).
+  /// The parked arrow tab and anything else must stay out of it.
+  final double navClipRight;
 
   final PlayerDockRequest request;
 
@@ -322,7 +327,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
           ? _parkSide
           : (scaled.dx + newW / 2 < newSize.width / 2 ? -1 : 1);
       final clipL = widget.navClipLeft;
-      final targetX = side < 0 ? -newW + clipL : newSize.width;
+      final targetX = side < 0 ? -newW + clipL : newSize.width - widget.navClipRight;
       final maxY = math.max(safe.top, safe.bottom - newH);
       var targetY = scaled.dy.clamp(safe.top, maxY).toDouble();
       final ah = MiniGeom.arrowH;
@@ -999,7 +1004,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       final side = probe.dx < 0 ? -1 : 1;
       _pauseForPark();
       final clipL = widget.navClipLeft;
-      final targetX = side < 0 ? -settledW + clipL : screen.width;
+      final targetX = side < 0 ? -settledW + clipL : screen.width - widget.navClipRight;
       final maxY = math.max(safe.top, safe.bottom - settledH);
       var targetY = probe.dy.clamp(safe.top, maxY).toDouble();
       final ah = MiniGeom.arrowH;
@@ -1166,9 +1171,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
     final clipBottom = widget.navClipBottom * (1 - PlaybackSession.dockProgress.value.clamp(0.0, 1.0));
     final clipLeft = widget.navClipLeft * (1 - e);
+    final clipRight = widget.navClipRight * (1 - e);
 
     return ClipRect(
-      clipper: _BehindNavClip(left: clipLeft, bottom: clipBottom),
+      clipper: _BehindNavClip(left: clipLeft, right: clipRight, bottom: clipBottom),
       child: Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1474,9 +1480,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
     final clipBottom = widget.navClipBottom * (1 - PlaybackSession.dockProgress.value.clamp(0.0, 1.0));
     final clipLeft = widget.navClipLeft * (1 - t);
+    final clipRight = widget.navClipRight * (1 - t);
 
     return ClipRect(
-      clipper: _BehindNavClip(left: clipLeft, bottom: clipBottom),
+      clipper: _BehindNavClip(left: clipLeft, right: clipRight, bottom: clipBottom),
       child: Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1804,14 +1811,20 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 }
 
 class _BehindNavClip extends CustomClipper<Rect> {
-  const _BehindNavClip({required this.left, required this.bottom});
+  const _BehindNavClip({required this.left, required this.right, required this.bottom});
 
   final double left;
+  final double right;
   final double bottom;
 
   @override
-  Rect getClip(Size size) => Rect.fromLTRB(left, 0, size.width, math.max(0.0, size.height - bottom));
+  Rect getClip(Size size) => Rect.fromLTRB(
+        left,
+        0,
+        math.max(left, size.width - right),
+        math.max(0.0, size.height - bottom),
+      );
 
   @override
-  bool shouldReclip(_BehindNavClip old) => old.left != left || old.bottom != bottom;
+  bool shouldReclip(_BehindNavClip old) => old.left != left || old.right != right || old.bottom != bottom;
 }

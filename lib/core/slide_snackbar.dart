@@ -337,7 +337,14 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
               widget.onActionPressed?.call();
               _dismiss();
             },
-            style: TextButton.styleFrom(foregroundColor: colors.action),
+            style: TextButton.styleFrom(
+              foregroundColor: colors.action,
+              // No vertical padding and no 48dp tap target, so the bar is as
+              // tall as a plain text message.
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
             child: Text(widget.actionLabel!),
           );
 

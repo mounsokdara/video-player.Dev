@@ -838,7 +838,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   leftInset: leftForMini,
                   rightInset: pad.right,
                   navClipBottom: !wide && tabs.length > 1 ? navBottom : 0.0,
-                  navClipLeft: wide ? leftForMini : 0.0,
+                  navClipLeft: leftForMini,
+                  navClipRight: pad.right,
                   request: _dock!,
                   onChanged: () {
                     if (mounted) setState(() {});
