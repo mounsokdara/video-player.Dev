@@ -35,6 +35,7 @@
 - When you rotate your phone to horizontal reverse, the navigation bar had too much empty space.
 - Sticky mini player safe zone including sticky arrow
 - The parked arrow tab stopped at the safe zone while you dragged it, it now follows your finger anywhere and only springs back inside when you let go
+- Mini player card was far bigger than YouTube's in landscape, it now has a maximum size based on the screen width and height
 - Equalizer disconnected when you paused and opened the equalizer page, until you turned it on again or resumed the video
 - Buttons on mini player cards maximized the player instead of doing their action
 - When opened from another app, the video player doesn't exit but goes to the home screen instead

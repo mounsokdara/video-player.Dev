@@ -130,6 +130,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   bool get _isPill => appSettings.miniStyle == MiniPlayerStyle.pillDock;
   MiniPlayerStyle get _style => appSettings.miniStyle;
   double get _footer => MiniGeom.footerFor(_style, _se.value);
+  // Footer height of the card when it rests as a mini card.
+  double get _footerRest => _style.hasFooter ? MiniGeom.barH : 0.0;
 
   double _startW = MiniGeom.defW;
   Offset _startPos = Offset.zero;
@@ -192,7 +194,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   void _syncArea(Size area) {
     if (_lastScreen == null) {
       _lastScreen = area;
-      _w = MiniPhysics.defaultW(area);
+      _w = MiniPhysics.defaultW(area, footer: _footerRest);
       MiniMemory.w = _w;
     } else if (_lastScreen != area) {
       final old = _lastScreen!;
@@ -237,7 +239,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (!mounted) return;
     if (_gestureActive || _arrowDragging || _flying) return;
     if (_wantFull && !_closingOut && _se.value > 0.999) return;
-    final hi = MiniPhysics.maxWFor(_screen);
+    final hi = MiniPhysics.maxWFor(_screen, footer: _footerRest);
     if (_w > hi + 2) {
       setState(() {
         _w = hi;
@@ -311,7 +313,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     );
     final scaleX = oldSize.width > 0 ? newSize.width / oldSize.width : 1.0;
     final scaleY = oldSize.height > 0 ? newSize.height / oldSize.height : 1.0;
-    final newW = MiniPhysics.clampW(_w * scaleX, newSize);
+    final newW = MiniPhysics.clampW(_w * scaleX, newSize, footer: _footerRest);
     final newH = MiniPhysics.boxFor(newW, footer: _footer).height;
 
     if (_pos == null) {
@@ -969,7 +971,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   void _settle([Offset velocity = Offset.zero, double widthVelocity = 0]) {
     _liftTo(1.0, MiniGeom.dropK, MiniGeom.dropZ);
     final screen = _screen;
-    final settledW = MiniPhysics.clampW(_w, screen);
+    final settledW = MiniPhysics.clampW(_w, screen, footer: _footerRest);
     final fromPos = _rawPos;
     final settledH = MiniPhysics.boxFor(settledW, footer: _footer).height;
     final safe = _safe;
@@ -1049,7 +1051,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if (!_parked && _parkSide == 0) return;
     final side = _parkSide != 0 ? _parkSide : _sideFor(_rawPos);
     if (side == 0) return;
-    final targetW = MiniPhysics.clampW(_w, _screen);
+    final targetW = MiniPhysics.clampW(_w, _screen, footer: _footerRest);
     final targetH = MiniPhysics.boxFor(targetW, footer: _footer).height;
     final safe = _safe;
     final targetX =

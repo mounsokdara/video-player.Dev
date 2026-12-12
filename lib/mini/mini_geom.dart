@@ -9,7 +9,10 @@ class MiniGeom {
   MiniGeom._();
   static const defW = 200.0;
   static const minW = 120.0;
-  static const maxW = 440.0;
+  // Largest the card may get, as a share of the screen. YouTube's mini player
+  // is about 40% of the width and half of the height in landscape.
+  static const maxWideFrac = 0.45;
+  static const maxHeightFrac = 0.5;
   static const minAr = 9 / 19;
   static const maxAr = 18 / 9;
   static const sampleAr = 1.8;
@@ -95,24 +98,30 @@ class MiniPhysics {
     return Size(w, videoH + footer);
   }
 
-  static double maxWFor(Size area) {
+  /// Widest the card may be. Limited by the screen width and also by the screen
+  /// height, so the whole card (video plus its footer) never takes more than
+  /// half of the screen height. Without the height limit a landscape phone got
+  /// a card as wide as the screen and taller than it.
+  static double maxWFor(Size area, {double footer = 0}) {
     final edge = MiniGeom.edgePad(area);
-    if (area.width >= MiniGeom.wideBreakpoint) {
-      return math.min(area.width * 0.45, MiniGeom.maxW);
-    }
-    return math.max(MiniGeom.minW, area.width - edge * 2);
+    final byWidth = area.width >= MiniGeom.wideBreakpoint
+        ? area.width * MiniGeom.maxWideFrac
+        : area.width - edge * 2;
+    final videoH = area.height * MiniGeom.maxHeightFrac - footer;
+    final byHeight = videoH * aspect(videoSize());
+    return math.max(MiniGeom.minW, math.min(byWidth, byHeight));
   }
 
-  static double defaultW(Size screen) {
+  static double defaultW(Size screen, {double footer = 0}) {
     final wide = screen.width >= MiniGeom.wideBreakpoint;
     final raw = wide
         ? math.min(screen.width * 0.30, 340.0)
         : (screen.width * 0.54).clamp(188.0, 248.0);
-    return clampW(raw.toDouble(), screen);
+    return clampW(raw.toDouble(), screen, footer: footer);
   }
 
-  static double clampW(double w, Size screen) {
-    final hi = maxWFor(screen);
+  static double clampW(double w, Size screen, {double footer = 0}) {
+    final hi = maxWFor(screen, footer: footer);
     final lo = math.min(MiniGeom.minW, hi);
     return w.clamp(lo, hi).toDouble();
   }
