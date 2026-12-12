@@ -337,7 +337,18 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
               widget.onActionPressed?.call();
               _dismiss();
             },
-            style: TextButton.styleFrom(foregroundColor: colors.action),
+            style: TextButton.styleFrom(
+              foregroundColor: colors.action,
+              // Material's default TextButton enforces a 48dp minimum tap
+              // target height, which was forcing the whole bar taller
+              // whenever an action was present (e.g. Undo) versus a plain
+              // message with no button. Flutter's own built-in
+              // SnackBarAction uses this same shrinkWrap + explicit
+              // minimumSize combination to stay compact instead.
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: const Size(0, 0),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            ),
             child: Text(widget.actionLabel!),
           );
 

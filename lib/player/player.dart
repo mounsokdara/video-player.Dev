@@ -199,6 +199,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       dockLink.onFull = _onDockFull;
     }
     index = widget.index.clamp(0, widget.playlist.length - 1);
+    // Keep PlaybackSession.playlist in step with the queue this player
+    // actually opened with, right away - not just after the first reorder
+    // or swipe-remove (_commitQueue) or on minimize/dispose (claim()).
+    // Otherwise "Add/Remove from playlist" on an item visibly sitting in
+    // Up Next checks PlaybackSession.isInPlaylist() against whatever queue
+    // was left over from a previous video, so it can say "not in playlist"
+    // for something the person is looking straight at in Up Next.
+    PlaybackSession.playlist = List<VideoItem>.from(_queue);
+    PlaybackSession.index = index;
     aspect = appSettings.aspect;
     speed = appSettings.rememberSpeed ? appSettings.speed : 1;
     night = appSettings.nightMode;
@@ -1312,11 +1321,16 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                         _dockFadeUi(_watchUpNextHeader()),
                         const SizedBox(height: 4),
                         Expanded(
-                          child: ListView.builder(
+                          child: ReorderableListView.builder(
                             cacheExtent: 480,
                             padding: const EdgeInsets.only(right: 4),
                             itemCount: list.length,
-                            itemBuilder: (_, i) => _dockFadeUi(_watchQueueTile(i, scheme)),
+                            itemBuilder: (_, i) => KeyedSubtree(
+                              key: ValueKey('yt-q-wide-${list[i].path}'),
+                              child: _dockFadeUi(_watchQueueTile(i, scheme)),
+                            ),
+                            onReorder: _reorderQueue,
+                            proxyDecorator: reorderProxyDecoratorOnDark,
                           ),
                         ),
                       ],
