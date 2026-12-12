@@ -337,18 +337,7 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
               widget.onActionPressed?.call();
               _dismiss();
             },
-            style: TextButton.styleFrom(
-              foregroundColor: colors.action,
-              // Material's default TextButton enforces a 48dp minimum tap
-              // target height, which was forcing the whole bar taller
-              // whenever an action was present (e.g. Undo) versus a plain
-              // message with no button. Flutter's own built-in
-              // SnackBarAction uses this same shrinkWrap + explicit
-              // minimumSize combination to stay compact instead.
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(0, 0),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            ),
+            style: TextButton.styleFrom(foregroundColor: colors.action),
             child: Text(widget.actionLabel!),
           );
 
@@ -418,14 +407,19 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
               child: ValueListenableBuilder<double>(
                 valueListenable: PlaybackSession.dockProgress,
                 builder: (BuildContext context, double _, Widget? child) {
-                  final double coveredBelow = inHost ? _hostInsets(context).bottom : widget.insets.bottom;
-                  final double safeBottom = (SystemBars.bottomInset(context) - coveredBelow)
+                  final EdgeInsets covered = inHost ? _hostInsets(context) : widget.insets;
+                  final EdgeInsets system = SystemBars.rawOf(context);
+                  final double safeBottom = (SystemBars.bottomInset(context) - covered.bottom)
                       .clamp(0.0, double.infinity)
                       .toDouble();
+                  // Keep the bar out of the side system bars too (the landscape
+                  // navigation buttons sit at the right or left edge).
+                  final double safeLeft = (system.left - covered.left).clamp(0.0, double.infinity).toDouble();
+                  final double safeRight = (system.right - covered.right).clamp(0.0, double.infinity).toDouble();
                   return Padding(
                     padding: EdgeInsets.only(
-                      left: floating ? 16 : 0,
-                      right: floating ? 16 : 0,
+                      left: (floating ? 16 : 0) + safeLeft,
+                      right: (floating ? 16 : 0) + safeRight,
                       bottom: (floating ? 16 : 0) + safeBottom,
                     ),
                     child: child,
