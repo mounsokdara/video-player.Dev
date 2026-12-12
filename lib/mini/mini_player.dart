@@ -96,6 +96,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   double _w = MiniGeom.defW;
   Offset? _pos;
   var _parked = false;
+  DateTime _arrowLastMove = DateTime.now();
   int _parkSide = 0;
   bool _dismissed = false;
   bool _wasPlayingBeforePark = false;
@@ -712,6 +713,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   void _onArrowPanStart(DragStartDetails _) {
     if (_dismissed) return;
+    _arrowLastMove = DateTime.now();
     _cancelFlight();
     _multi = false;
     final wasParked = _parked;
@@ -729,30 +731,29 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   void _onArrowPanUpdate(DragUpdateDetails d) {
     if (!_arrowDragging) return;
-    final next = _rawPos + d.delta;
-    // Horizontal overhang past the safe zone is the point of this drag (it's
-    // how the card parks off an edge), so only the vertical axis is clamped
-    // here, the same safe-zone bounds `_settle`/`_unpark` already use, so the
-    // card can never drift up into the top bar or down past the nav bar
-    // while the user is actively dragging the arrow.
-    final safe = _safe;
-    final maxY = math.max(safe.top, safe.bottom - _h);
-    final y = next.dy.clamp(safe.top, maxY).toDouble();
-    setState(() => _pos = Offset(next.dx, y));
+    _arrowLastMove = DateTime.now();
+    // Free drag, like the card: no clamping while the finger is down. The
+    // spring in `_settle` brings it back inside the safe zone on release.
+    setState(() => _pos = _rawPos + d.delta);
   }
 
-  void _onArrowPanEnd(DragEndDetails _) {
-    if (!_arrowDragging) return;
+  void _finishArrowDrag(Offset velocity) {
     _arrowDragging = false;
     _dragSide = 0;
-    _settle();
+    _settle(velocity);
+  }
+
+  void _onArrowPanEnd(DragEndDetails d) {
+    if (!_arrowDragging) return;
+    final idleMs = DateTime.now().difference(_arrowLastMove).inMilliseconds;
+    // Same release rule as the card: a fling only counts if the finger was
+    // still moving when it lifted.
+    _finishArrowDrag(idleMs <= MiniGeom.flingIdleMs ? d.velocity.pixelsPerSecond : Offset.zero);
   }
 
   void _onArrowPanCancel() {
     if (!_arrowDragging) return;
-    _arrowDragging = false;
-    _dragSide = 0;
-    _settle();
+    _finishArrowDrag(Offset.zero);
   }
 
   void _startTicker() {

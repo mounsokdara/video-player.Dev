@@ -330,23 +330,23 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
     final TextStyle textStyle =
         theme.textTheme.bodyMedium!.copyWith(color: colors.content);
 
-    final Widget? actionButton = widget.actionLabel == null
-        ? null
-        : TextButton(
-            onPressed: () {
-              widget.onActionPressed?.call();
-              _dismiss();
-            },
-            style: TextButton.styleFrom(
-              foregroundColor: colors.action,
-              // No vertical padding and no 48dp tap target, so the bar is as
-              // tall as a plain text message.
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: Size.zero,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-            child: Text(widget.actionLabel!),
-          );
+    // The bar has no padding of its own on the action side: the button carries
+    // it, so the tap area reaches the bar's edges while the bar keeps its size.
+    Widget actionButton(EdgeInsets padding) => TextButton(
+          onPressed: () {
+            widget.onActionPressed?.call();
+            _dismiss();
+          },
+          style: TextButton.styleFrom(
+            foregroundColor: colors.action,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: Size.zero,
+            padding: padding,
+            shape: const RoundedRectangleBorder(),
+          ),
+          child: Text(widget.actionLabel!),
+        );
+    final bool hasAction = widget.actionLabel != null;
 
     final Widget bar = Material(
       color: backgroundColor,
@@ -355,21 +355,27 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
       borderRadius: floating ? BorderRadius.circular(4) : BorderRadius.zero,
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        padding: EdgeInsets.only(
+          left: 16,
+          right: (hasAction && !widget.showCloseIcon) ? 0 : 16,
+        ),
         child: Row(
           children: <Widget>[
             Expanded(
               child: _buildContentArea(
                 textStyle: textStyle,
-                actionButton: actionButton,
+                actionButton: hasAction ? actionButton : null,
               ),
             ),
             if (widget.showCloseIcon)
-              IconButton(
-                onPressed: _dismiss,
-                color: foregroundColor,
-                icon: const Icon(Icons.close),
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: IconButton(
+                  onPressed: _dismiss,
+                  color: foregroundColor,
+                  icon: const Icon(Icons.close),
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                ),
               ),
           ],
         ),
@@ -452,12 +458,13 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
 
   Widget _buildContentArea({
     required TextStyle textStyle,
-    required Widget? actionButton,
+    required Widget Function(EdgeInsets padding)? actionButton,
   }) {
-    final Widget textWidget = Text(widget.message, style: textStyle);
-
     if (actionButton == null) {
-      return textWidget;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Text(widget.message, style: textStyle),
+      );
     }
 
     return LayoutBuilder(
@@ -477,18 +484,27 @@ class _SlideSnackBarState extends State<_SlideSnackBar>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              textWidget,
-              const SizedBox(height: 4),
-              Align(alignment: Alignment.centerRight, child: actionButton),
+              Padding(
+                padding: const EdgeInsets.only(top: 16, right: 16),
+                child: Text(widget.message, style: textStyle),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: actionButton(const EdgeInsets.fromLTRB(16, 4, 24, 16)),
+              ),
             ],
           );
         }
 
         return Row(
           children: <Widget>[
-            Expanded(child: textWidget),
-            const SizedBox(width: 8),
-            actionButton,
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(widget.message, style: textStyle),
+              ),
+            ),
+            actionButton(const EdgeInsets.fromLTRB(16, 16, 24, 16)),
           ],
         );
       },
