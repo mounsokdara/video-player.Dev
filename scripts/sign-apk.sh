@@ -4,7 +4,11 @@ IN="${1:?input apk}"; OUT="${2:?output apk}"
 : "${KS_FILE:?}" "${KS_PASS:?}" "${KEY_ALIAS:?}" "${KEY_PASS:?}"
 
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-APKSIGNER="$(ls "$SDK"/build-tools/*/apksigner | sort -V | tail -1)"
+if [ -n "${apksignerBuildTools:-}" ]; then
+  APKSIGNER="$SDK/build-tools/$apksignerBuildTools/apksigner"
+else
+  APKSIGNER="$(ls "$SDK"/build-tools/*/apksigner | sort -V | tail -1)"
+fi
 echo "Using $APKSIGNER"
 
 "$APKSIGNER" sign \
