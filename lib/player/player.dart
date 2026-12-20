@@ -1950,10 +1950,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
               Row(
                 children: [
                   IconButton(onPressed: _armMiniThenPop, icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white)),
-                  if (!watch)
-                    Expanded(
-                      child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                    ),
+                  Expanded(
+                    child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                  ),
                   if (watch && compact)
                     IconButton(
                       tooltip: 'Maximize',
@@ -1961,7 +1960,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                       icon: const Icon(Icons.fullscreen, color: Colors.white),
                     ),
                   if (watch)
-                    Expanded(
+                    Flexible(
                       child: Align(
                         alignment: Alignment.centerRight,
                         child: SingleChildScrollView(
@@ -1980,8 +1979,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                     for (final id in _titleActionIds()) _titleBtn(id),
                 ],
               ),
-              if (!watch) _quickActions(),
-              if (!watch && (appSettings.showClock || appSettings.showBattery))
+              _quickActions(),
+              if (appSettings.showClock || appSettings.showBattery)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(
