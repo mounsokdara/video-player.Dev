@@ -291,14 +291,11 @@ jobs:
         run: |
           test -n "$KS_B64" || { echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing"; exit 1; }
           echo "$KS_B64" | base64 -d > /tmp/upload-keystore.jks
-      - name: Pin apksigner 36.0.0 (newer apksigner rewrites ZIP padding, so F-Droid cannot copy the signature)
-        run: |
-          [ -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ] || { yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;36.0.0" > /tmp/bt.log || { tail -5 /tmp/bt.log; exit 1; }; }
       - name: Sign + verify APK (apksigner v2/v3)
         working-directory: /home/vagrant/build/com.mounsokdara.video_player
         env:
           V1_SIGNING: "false"
-          apksignerBuildTools: "36.0.0"
+          alignmentPreserved: "true"  # newer apksigner rewrites ZIP padding; F-Droid cannot reproduce that
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
