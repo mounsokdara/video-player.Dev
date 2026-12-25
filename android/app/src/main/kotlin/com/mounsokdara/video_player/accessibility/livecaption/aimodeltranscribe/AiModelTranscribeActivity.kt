@@ -19,7 +19,7 @@ class AiModelTranscribeActivity : ClassicActivity() {
         addRow("Download", "Get or remove the speech engine and AI models", chevron()) {
             startActivity(Intent(this, DownloadActivity::class.java))
         }
-        addRow("Import AI model", "Copy custom model files or list.json into app private data", chevron()) {
+        addRow("Import AI model", "Copy custom model files into app private data", chevron()) {
             startActivity(Intent(this, ImportActivity::class.java))
         }
         addRow("Settings", "Default model and language · $sub", chevron()) {

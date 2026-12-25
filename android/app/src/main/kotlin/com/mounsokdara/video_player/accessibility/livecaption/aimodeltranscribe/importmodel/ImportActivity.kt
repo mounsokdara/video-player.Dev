@@ -16,12 +16,11 @@ import android.view.ViewGroup
 import com.mounsokdara.video_player.accessibility.livecaption.ModelStore
 
 /**
- * Import custom Whisper AI model files and optional list.json into the app private
+ * Import custom Whisper AI model files into the app private
  * data directory (files/livecaption/). No external storage permission required.
  */
 class ImportActivity : Activity() {
     private val reqModel = 4101
-    private val reqList = 4102
     private lateinit var modelIdInput: EditText
     private lateinit var status: TextView
     private val dp: Float get() = resources.displayMetrics.density
@@ -77,19 +76,6 @@ class ImportActivity : Activity() {
             startActivityForResult(i, reqModel)
         })
 
-        root.addView(label(
-            "Optional: import a JSON model list (list.json) with entries like " +
-                "{\"models\":[{\"id\":\"base\",\"title\":\"Whisper Base\"}]}."
-        ))
-        root.addView(button("Choose list.json") {
-            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/json"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "*/*"))
-            }
-            startActivityForResult(i, reqList)
-        })
-
         status = label("Installed models in app data:\n" + installedSummary(), 15f, Color.parseColor("#90CAF9"))
         root.addView(status)
 
@@ -138,12 +124,6 @@ class ImportActivity : Activity() {
                     val msg = ModelStore.importModelFiles(this, modelIdInput.text.toString(), sources)
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                     status.text = "Installed models in app data:\n" + installedSummary()
-                }
-                reqList -> {
-                    val u = data.data ?: return
-                    val stream = contentResolver.openInputStream(u) ?: return
-                    val msg = ModelStore.importListJson(this, stream)
-                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 }
             }
         } catch (e: Exception) {

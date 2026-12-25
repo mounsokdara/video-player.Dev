@@ -107,6 +107,39 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   final Map<int, Offset> _fingers = <int, Offset>{};
   final ValueNotifier<bool> _capture = ValueNotifier<bool>(false);
   bool _controlTouched = false;
+  int? _catchPointer;
+  Offset _catchStart = Offset.zero;
+
+  // The open / minimize animation is still running and no finger is driving it.
+  bool get _midFlight =>
+      !_closingOut && !_dismissed && !_gestureActive && (_se.value - _se.target).abs() > 0.01;
+
+  // Catches touches on a moving card so the motion can be reversed at once.
+  Widget _flightCatcher() => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) {
+          if (_catchPointer != null) return;
+          _catchPointer = e.pointer;
+          _catchStart = e.position;
+        },
+        child: const SizedBox.expand(),
+      );
+
+  // Swipe up opens, swipe down closes, tap reverses.
+  void _endCatch(PointerEvent e) {
+    _catchPointer = null;
+    if (e is! PointerUpEvent || _closingOut || _dismissed) return;
+    final dy = e.position.dy - _catchStart.dy;
+    final open = dy.abs() > _slop ? dy < 0 : !_wantFull;
+    if (_isDocked) {
+      _dockSettle(open);
+    } else if (open) {
+      _expand();
+    } else {
+      _minimize();
+    }
+  }
+
   bool _overlayOn = false;
   Timer? _overlayTimer;
   bool _downOnControl = false;
@@ -469,7 +502,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final control = _controlTouched;
     _controlTouched = false;
     if (_dismissed) return;
-    if (_isPill && _fingers.isEmpty && (_closingOut || _ticker.isActive)) return;
+    if (_isPill && _fingers.isEmpty && _closingOut) return;
     _fingers[e.pointer] = e.position;
     if (_fingers.length == 1) {
       _cancelFlight();
@@ -591,6 +624,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   }
 
   void _onGlobalPointer(PointerEvent e) {
+    if (e.pointer == _catchPointer) {
+      if (e is PointerUpEvent || e is PointerCancelEvent) _endCatch(e);
+      return;
+    }
     if (!_fingers.containsKey(e.pointer)) return;
     if (e is PointerMoveEvent) {
       _onFingerMove(e);
@@ -1217,7 +1254,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
               ignoring: _dismissed || cardOpacity < 0.1,
               child: Listener(
                 behavior: HitTestBehavior.opaque,
-                onPointerDown: interactive
+                onPointerDown: interactive && !_midFlight
                     ? (ev) {
                         if (ev.localPosition.dy <= pageH) _onFingerDown(ev, onCard: true);
                       }
@@ -1396,6 +1433,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
             ),
           ),
         ),
+        if (_midFlight)
+          Positioned(
+            key: const ValueKey('flight-catcher'),
+            left: left,
+            top: top + _ss.value * m.height,
+            width: containerW,
+            height: cardH,
+            child: _flightCatcher(),
+          ),
       ],
     ),
     );
@@ -1518,7 +1564,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
                   onPointerDown:
-                      interactive ? (e) => _onFingerDown(e, onCard: true) : null,
+                      interactive && !_midFlight ? (e) => _onFingerDown(e, onCard: true) : null,
                   child: KeyedSubtree(
                     key: const ValueKey('mini-card-body'),
                     child: Stack(
@@ -1747,6 +1793,15 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
             ),
           ),
         ),
+        if (_midFlight)
+          Positioned(
+            key: const ValueKey('flight-catcher'),
+            left: rect.left,
+            top: rect.top + _ss.value * _screen.height,
+            width: rect.width,
+            height: rect.height,
+            child: _flightCatcher(),
+          ),
         if (showArrow && t < 0.01)
           Positioned(
             left: arrowLeft,

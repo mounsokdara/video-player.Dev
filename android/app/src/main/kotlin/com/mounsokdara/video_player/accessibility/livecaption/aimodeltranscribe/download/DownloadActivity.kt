@@ -17,7 +17,7 @@ class DownloadActivity : ClassicActivity() {
     private val listener = Runnable { refresh() }
 
     override fun build() {
-        for (item in ModelStore.items()) {
+        for (item in ModelStore.items(this)) {
             val icon = ImageView(this)
             val row = addRow(item.title, item.note, icon) { onTap(item) }
             val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -87,17 +87,34 @@ class DownloadActivity : ClassicActivity() {
     }
 
     private fun confirmDownload(item: ModelStore.Item) {
-        val isEngine = item.id == ModelStore.RUNTIME
-        val message = if (isEngine) {
-            "This downloads native code (libonnxruntime.so and libsherpa-onnx-jni.so) and a voice detection model from the sherpa-onnx project on GitHub (github.com, files served from release-assets.githubusercontent.com). " +
-                "The app then loads and runs that code. It is checked against a fixed SHA-256 checksum, but it is not built or reviewed by F-Droid, so it bypasses F-Droid's checks.\n\n" +
-                "Only continue if you accept that. Size: ${mb(item)}."
+        // Native code needs its own consent, also when a model download would pull it in.
+        val engineMissing = !ModelStore.isReady(this, ModelStore.RUNTIME)
+        if (item.id == ModelStore.RUNTIME || engineMissing) {
+            val engine = ModelStore.item(this, ModelStore.RUNTIME)
+            AlertDialog.Builder(this)
+                .setTitle("Download native code?")
+                .setMessage(
+                    "This downloads native code (libonnxruntime.so and libsherpa-onnx-jni.so) and a voice detection model from the sherpa-onnx project on GitHub (github.com, files served from release-assets.githubusercontent.com). " +
+                        "The app then loads and runs that code. It is checked against a fixed SHA-256 checksum, but it is not built or reviewed by F-Droid, so it bypasses F-Droid's checks.\n\n" +
+                        "Only continue if you accept that. Size: ${mb(engine)}."
+                )
+                .setPositiveButton("Download") { _, _ ->
+                    if (item.id == ModelStore.RUNTIME) ModelStore.download(this, item.id) else confirmModel(item)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         } else {
-            "This downloads the ${item.title} model from huggingface.co (files served from us.aws.cdn.hf.co). Size: ${mb(item)}. Nothing from your videos is uploaded."
+            confirmModel(item)
         }
+    }
+
+    private fun confirmModel(item: ModelStore.Item) {
         AlertDialog.Builder(this)
-            .setTitle(if (isEngine) "Download native code?" else "Download ${item.title}?")
-            .setMessage(message)
+            .setTitle("Download Ai Model")
+            .setMessage(
+                "Are you sure you want to download ${item.title} model?\n" +
+                    "This model is taking around ${mb(item)} and it may take a few minutes to download, depending on your internet speed."
+            )
             .setPositiveButton("Download") { _, _ -> ModelStore.download(this, item.id) }
             .setNegativeButton("Cancel", null)
             .show()

@@ -1,14 +1,34 @@
-import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry;
+import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 
 import 'package:video_player_app/about/about_info.dart';
 import 'package:video_player_app/about/about_widgets.dart';
 
 class _Pkg {
-  _Pkg(this.name);
+  _Pkg(this.name, {this.note, this.section = 'Flutter and Dart packages'});
   final String name;
+  final String? note;
+  final String section;
   final Set<String> texts = <String>{};
+}
+
+// The app's own license, then one entry per .md file in assets/licenses/.
+Future<List<_Pkg>> _loadOwnAndCredits() async {
+  final own = _Pkg('Video Player', note: 'GNU AGPL-3.0', section: 'This app')
+    ..texts.add(await rootBundle.loadString('LICENSE.md'));
+  final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+  final files = manifest.listAssets().where((a) => a.startsWith('assets/licenses/') && a.endsWith('.md')).toList()..sort();
+  final credits = <_Pkg>[];
+  for (final file in files) {
+    final text = await rootBundle.loadString(file);
+    final lines = text.split('\n');
+    final used = lines.firstWhere((l) => l.startsWith('Used for: '), orElse: () => '');
+    credits.add(_Pkg(lines.first.replaceFirst('# ', '').trim(),
+        note: used.replaceFirst('Used for: ', '').trim(), section: 'What this app uses from others')
+      ..texts.add(text));
+  }
+  return [own, ...credits];
 }
 
 Future<List<_Pkg>> _loadPackages() async {
@@ -34,30 +54,8 @@ Future<List<_Pkg>> _loadPackages() async {
   } catch (_) {
   }
 
-  if (!map.containsKey('FFmpeg (libavcodec, libavutil)')) {
-    try {
-      final text = await rootBundle.loadString('assets/licenses/LGPL-2.1.txt');
-      add(
-        'FFmpeg (libavcodec, libavutil)',
-        'FFmpeg is used only as a decode-only software video decoder (HEVC and H.264), built from '
-        'the unmodified upstream source (tag n7.1, https://github.com/FFmpeg/FFmpeg) with the build '
-        'script scripts/build_ffmpeg.sh in this project. It is licensed under the GNU Lesser General '
-        'Public License, version 2.1 or later, reproduced below. FFmpeg is a trademark of Fabrice Bellard.\n\n$text',
-      );
-    } catch (_) {}
-  }
-
-  if (!map.keys.any((k) => k.toLowerCase().contains('flutter'))) {
-    add(
-      'Flutter',
-      'This app is built with Flutter (https://flutter.dev). Flutter and Dart are open-source '
-      'projects of the Flutter Authors / Google. See https://github.com/flutter/flutter/blob/master/LICENSE '
-      'for the Flutter license text shipped with the SDK used to compile this build.',
-    );
-  }
-
   final list = map.values.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-  return list;
+  return [...await _loadOwnAndCredits(), ...list];
 }
 
 class LicensesPage extends StatefulWidget {
@@ -113,9 +111,10 @@ class _LicensesPageState extends State<LicensesPage> {
                 itemCount: items.length,
                 itemBuilder: (context, i) {
                   final p = items[i];
-                  final first = i == 0, last = i == items.length - 1;
+                  final first = i == 0 || items[i - 1].section != p.section;
+                  final last = i == items.length - 1 || items[i + 1].section != p.section;
                   const big = Radius.circular(20), small = Radius.circular(4);
-                  return Padding(
+                  final tile = Padding(
                     padding: const EdgeInsets.only(bottom: 2),
                     child: Material(
                       color: cs.surfaceContainer,
@@ -126,7 +125,7 @@ class _LicensesPageState extends State<LicensesPage> {
                       clipBehavior: Clip.antiAlias,
                       child: ListTile(
                         title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(p.texts.length == 1 ? '1 license' : '${p.texts.length} licenses'),
+                        subtitle: Text(p.note ?? (p.texts.length == 1 ? '1 license' : '${p.texts.length} licenses')),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(
                           context,
@@ -135,6 +134,14 @@ class _LicensesPageState extends State<LicensesPage> {
                       ),
                     ),
                   );
+                  if (!first) return tile;
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+                      child: Text(p.section, style: TextStyle(fontWeight: FontWeight.w700, color: cs.primary)),
+                    ),
+                    tile,
+                  ]);
                 },
               ),
             );
