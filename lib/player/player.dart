@@ -627,7 +627,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       }
       if (mounted) setState(() => ready = false);
       if (mounted && gen == _playerGen) {
-        final missing = PlaybackSession.isMissingOpenError(e) || PlaybackSession.isMissingSource(item.path);
+        final unsupported = PlaybackSession.isUnsupportedFile(e, item.path);
+        final missing = !unsupported && (PlaybackSession.isMissingOpenError(e) || PlaybackSession.isMissingSource(item.path));
         if (missing) {
           PlaybackSession.markDeleted([item.path]);
         } else {
@@ -636,7 +637,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
         _openFails++;
         if (_openFails < list.length && appSettings.playMode != PlayMode.noAutoplay) {
           await _next();
-        } else if (!missing) {
+        } else if (!missing && !unsupported) {
           CrashLog.record('PLAY', '$e', s);
         }
       }

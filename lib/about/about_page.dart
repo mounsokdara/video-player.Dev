@@ -52,7 +52,7 @@ class _AboutPageState extends State<AboutPage> {
   @override
   Widget build(BuildContext context) {
     final bottom = SystemBars.bottomInset(context);
-    return SystemBarSafeZone(child: Scaffold(
+    return ThemeStatusBarIcons(child: SystemBarSafeZone(child: Scaffold(
       body: CustomScrollView(slivers: [
         SliverAppBar(pinned: true, leading: standaloneBack(context), title: const Text('About')),
         SliverToBoxAdapter(
@@ -118,7 +118,7 @@ class _AboutPageState extends State<AboutPage> {
           ),
         ),
       ]),
-    ));
+    )));
   }
 }
 

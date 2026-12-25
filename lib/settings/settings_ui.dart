@@ -1045,7 +1045,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
     final s = appSettings;
     final pad = MediaQuery.viewPaddingOf(context);
     final bottom = pad.bottom + MediaQuery.viewInsetsOf(context).bottom;
-    return SystemBarSafeZone(child: Scaffold(
+    return ThemeStatusBarIcons(child: SystemBarSafeZone(child: Scaffold(
       appBar: AppBar(
         leading: standaloneBack(context),
         title: const Text('Equalizer'),
@@ -1133,7 +1133,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
           );
         },
       ),
-    ));
+    )));
   }
 }
 

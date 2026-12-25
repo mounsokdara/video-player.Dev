@@ -82,7 +82,24 @@ class DownloadActivity : ClassicActivity() {
                     .setPositiveButton("Delete") { _, _ -> ModelStore.delete(this, item.id) }
                     .setNegativeButton("Cancel", null)
                     .show()
-            else -> ModelStore.download(this, item.id)
+            else -> confirmDownload(item)
         }
+    }
+
+    private fun confirmDownload(item: ModelStore.Item) {
+        val isEngine = item.id == ModelStore.RUNTIME
+        val message = if (isEngine) {
+            "This downloads native code (libonnxruntime.so and libsherpa-onnx-jni.so) and a voice detection model from the sherpa-onnx project on GitHub (github.com, files served from release-assets.githubusercontent.com). " +
+                "The app then loads and runs that code. It is checked against a fixed SHA-256 checksum, but it is not built or reviewed by F-Droid, so it bypasses F-Droid's checks.\n\n" +
+                "Only continue if you accept that. Size: ${mb(item)}."
+        } else {
+            "This downloads the ${item.title} model from huggingface.co (files served from us.aws.cdn.hf.co). Size: ${mb(item)}. Nothing from your videos is uploaded."
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (isEngine) "Download native code?" else "Download ${item.title}?")
+            .setMessage(message)
+            .setPositiveButton("Download") { _, _ -> ModelStore.download(this, item.id) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 }

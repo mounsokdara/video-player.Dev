@@ -341,6 +341,12 @@ jobs:
         run: |
           echo "name=$(cut -d+ -f1 version.txt | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
           ls -lh dist
+      - name: Point the version tag at the commit being released
+        env:
+          release_tag: v${{ steps.ver.outputs.name }}
+        run: |
+          git tag -f "$release_tag" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$release_tag"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.name }}

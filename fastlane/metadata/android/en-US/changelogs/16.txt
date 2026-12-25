@@ -1,0 +1,6 @@
+• Live Caption asks before downloading the speech engine (native code) or a model
+• Network text lists every host Live Caption can contact
+• Unsupported files (AVI, FLV) show a short message, no crash report
+• A second video from another app replaces the first one
+• Status bar icons are readable in light mode on About and Equalizer
+• The version tag now points at the released commit
