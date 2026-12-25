@@ -4,6 +4,7 @@ import 'package:video_player_app/about/about_info.dart';
 import 'package:video_player_app/about/about_widgets.dart';
 import 'package:video_player_app/about/release_notes.dart';
 import 'package:video_player_app/core/insets.dart';
+import 'package:video_player_app/core/markdown_view.dart';
 
 class ChangelogPage extends StatefulWidget {
   const ChangelogPage({super.key});
@@ -122,7 +123,6 @@ class _ReleaseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final lines = plainNotes(note.body).split('\n');
     return Material(
       color: cs.surfaceContainer,
       borderRadius: BorderRadius.circular(20),
@@ -146,35 +146,10 @@ class _ReleaseCard extends StatelessWidget {
             if (note.body.isEmpty)
               Text('No release notes.', style: TextStyle(color: cs.onSurfaceVariant))
             else
-              for (final raw in lines) _line(context, raw),
+              MarkdownView(note.body),
           ]),
         ),
       ),
     );
-  }
-
-  Widget _line(BuildContext context, String raw) {
-    final cs = Theme.of(context).colorScheme;
-    final line = raw.trimRight();
-    if (line.trim().isEmpty) return const SizedBox(height: 6);
-    final heading = RegExp(r'^\s*#{1,6}\s+(.*)$').firstMatch(line);
-    if (heading != null) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 2),
-        child: Text(heading.group(1)!, style: TextStyle(fontWeight: FontWeight.w700, color: cs.primary)),
-      );
-    }
-    final bullet = RegExp(r'^(\s*)[-*+]\s+(.*)$').firstMatch(line);
-    if (bullet != null) {
-      final indent = bullet.group(1)!.length >= 2 ? 16.0 : 0.0;
-      return Padding(
-        padding: EdgeInsets.only(left: indent, top: 1, bottom: 1),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('\u2022  '),
-          Expanded(child: Text(bullet.group(2)!)),
-        ]),
-      );
-    }
-    return Text(line.trim());
   }
 }

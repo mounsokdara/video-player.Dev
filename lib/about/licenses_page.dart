@@ -4,18 +4,20 @@ import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 
 import 'package:video_player_app/about/about_info.dart';
 import 'package:video_player_app/about/about_widgets.dart';
+import 'package:video_player_app/core/markdown_view.dart';
 
 class _Pkg {
-  _Pkg(this.name, {this.note, this.section = 'Flutter and Dart packages'});
+  _Pkg(this.name, {this.note, this.section = 'Flutter and Dart packages', this.markdown = false});
   final String name;
   final String? note;
   final String section;
+  final bool markdown;
   final Set<String> texts = <String>{};
 }
 
 // The app's own license, then one entry per .md file in assets/licenses/.
 Future<List<_Pkg>> _loadOwnAndCredits() async {
-  final own = _Pkg('Video Player', note: 'GNU AGPL-3.0', section: 'This app')
+  final own = _Pkg('Video Player', note: 'GNU AGPL-3.0', section: 'This app', markdown: true)
     ..texts.add(await rootBundle.loadString('LICENSE.md'));
   final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
   final files = manifest.listAssets().where((a) => a.startsWith('assets/licenses/') && a.endsWith('.md')).toList()..sort();
@@ -25,7 +27,7 @@ Future<List<_Pkg>> _loadOwnAndCredits() async {
     final lines = text.split('\n');
     final used = lines.firstWhere((l) => l.startsWith('Used for: '), orElse: () => '');
     credits.add(_Pkg(lines.first.replaceFirst('# ', '').trim(),
-        note: used.replaceFirst('Used for: ', '').trim(), section: 'What this app uses from others')
+        note: used.replaceFirst('Used for: ', '').trim(), section: 'What this app uses from others', markdown: true)
       ..texts.add(text));
   }
   return [own, ...credits];
@@ -161,12 +163,15 @@ class _LicenseDetailPage extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
     final body = pkg.texts.join('\n\n${'-' * 24}\n\n');
+    final style = TextStyle(fontSize: 13, height: 1.35, color: cs.onSurface);
     return Scaffold(
       appBar: AppBar(title: Text(pkg.name)),
       body: SelectionArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(16, 12, 16, bottom + 24),
-          child: Text(body, style: TextStyle(fontSize: 13, height: 1.35, color: cs.onSurface)),
+          child: pkg.markdown
+              ? MarkdownView(body, style: style, joinWrappedLines: true)
+              : Text(body, style: style),
         ),
       ),
     );
