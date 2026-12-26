@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'package:video_player_app/about/about_widgets.dart';
 import 'package:video_player_app/core/developer_log.dart';
+import 'package:video_player_app/core/links.dart';
 import 'package:video_player_app/core/crash.dart';
 import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/native/android_bridge.dart';
@@ -80,7 +81,9 @@ class _ConsolePageState extends State<ConsolePage> {
                 padding: EdgeInsets.fromLTRB(16, 8, 16, bottom + 24),
                 child: SizedBox(
                   width: double.infinity,
-                  child: SelectableText(_body, style: const TextStyle(fontSize: 12, height: 1.35, fontFamily: 'monospace')),
+                  child: SelectionArea(
+                    child: LinkText(_body, style: const TextStyle(fontSize: 12, height: 1.35, fontFamily: 'monospace')),
+                  ),
                 ),
               ),
             ),

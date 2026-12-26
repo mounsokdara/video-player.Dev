@@ -9,6 +9,7 @@ import 'package:video_player_app/about/developer_options.dart';
 import 'package:video_player_app/about/github_profile.dart';
 import 'package:video_player_app/about/licenses_page.dart';
 import 'package:video_player_app/core/insets.dart';
+import 'package:video_player_app/core/links.dart';
 import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/core/widgets.dart';
 import 'package:video_player_app/settings/settings.dart';

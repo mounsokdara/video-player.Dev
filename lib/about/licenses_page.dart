@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 
 import 'package:video_player_app/about/about_info.dart';
 import 'package:video_player_app/about/about_widgets.dart';
+import 'package:video_player_app/core/links.dart';
 import 'package:video_player_app/core/markdown_view.dart';
 
 class _Pkg {
@@ -171,7 +172,7 @@ class _LicenseDetailPage extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(16, 12, 16, bottom + 24),
           child: pkg.markdown
               ? MarkdownView(body, style: style, joinWrappedLines: true)
-              : Text(body, style: style),
+              : LinkText(body, style: style),
         ),
       ),
     );

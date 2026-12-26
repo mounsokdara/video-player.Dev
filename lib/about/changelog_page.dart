@@ -4,6 +4,7 @@ import 'package:video_player_app/about/about_info.dart';
 import 'package:video_player_app/about/about_widgets.dart';
 import 'package:video_player_app/about/release_notes.dart';
 import 'package:video_player_app/core/insets.dart';
+import 'package:video_player_app/core/links.dart';
 import 'package:video_player_app/core/markdown_view.dart';
 
 class ChangelogPage extends StatefulWidget {

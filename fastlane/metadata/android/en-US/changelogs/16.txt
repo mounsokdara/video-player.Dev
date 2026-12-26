@@ -1,5 +1,5 @@
 • Live Caption asks before downloading the speech engine or a model
-• Clickable links and formatted changelog and licenses
+• Clickable links, formatted changelog and licenses
 • PiP has previous, play/pause and next buttons
 • Videos from other apps use one window and replace the last one
 • AI model needed tile opens Download

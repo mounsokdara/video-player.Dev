@@ -1,7 +1,6 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-import 'package:video_player_app/about/about_widgets.dart';
+import 'package:video_player_app/core/links.dart';
 
 /// Small reusable Markdown renderer: headings, bullet and numbered lists, rules,
 /// code blocks, bold, italic, inline code and clickable links.
@@ -19,9 +18,7 @@ class MarkdownView extends StatefulWidget {
   State<MarkdownView> createState() => _MarkdownViewState();
 }
 
-class _MarkdownViewState extends State<MarkdownView> {
-  final _taps = <TapGestureRecognizer>[];
-
+class _MarkdownViewState extends State<MarkdownView> with LinkSpans {
   static final _fence = RegExp(r'^\s*```');
   static final _heading = RegExp(r'^\s{0,3}(#{1,6})\s+(.*)$');
   static final _rule = RegExp(r'^\s*([-*_])(\s*\1){2,}\s*$');
@@ -35,30 +32,18 @@ class _MarkdownViewState extends State<MarkdownView> {
     r'|(?<!\w)_(?![\s_])(.+?)(?<![\s_])_(?!\w)'
     r'|\[([^\]]+)\]\(([^)]*)\)'
     r'|<((?:https?://|mailto:)[^>\s]+)>'
-    r'|((?:https?://|\bwww\.)(?:\([^\s()]*\)|[^\s<>()\[\]`"])+(?<![.,;:!?*_\x27]))',
+    r'|('
+    '$urlPattern'
+    r')',
     caseSensitive: false,
   );
-  static final _openable = RegExp(r'^(https?://|mailto:|www\.)', caseSensitive: false);
 
   // Lines at least this long are treated as hard-wrapped, so the next one continues them.
   static const _wrapWidth = 55;
 
   @override
-  void dispose() {
-    _clearTaps();
-    super.dispose();
-  }
-
-  void _clearTaps() {
-    for (final t in _taps) {
-      t.dispose();
-    }
-    _taps.clear();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    _clearTaps();
+    clearLinks();
     final blocks = _parse(widget.data.replaceAll('\r', '').split('\n'));
     return DefaultTextStyle.merge(
       style: widget.style,
@@ -137,14 +122,14 @@ class _MarkdownViewState extends State<MarkdownView> {
       case _Kind.code:
         return Text(b.text, style: const TextStyle(fontFamily: 'monospace'));
       case _Kind.text:
-        return Text.rich(TextSpan(children: _spans(context, b.text)));
+        return Text.rich(TextSpan(children: _spans(b.text)));
       case _Kind.heading:
         final base = DefaultTextStyle.of(context).style.fontSize ?? 14;
         final extra = b.level == 1 ? 5.0 : (b.level == 2 ? 3.0 : 0.0);
         return Padding(
           padding: const EdgeInsets.only(top: 6, bottom: 2),
           child: Text.rich(
-            TextSpan(children: _spans(context, b.text)),
+            TextSpan(children: _spans(b.text)),
             style: TextStyle(fontSize: base + extra, fontWeight: FontWeight.w700, color: cs.primary),
           ),
         );
@@ -153,7 +138,7 @@ class _MarkdownViewState extends State<MarkdownView> {
           padding: EdgeInsets.only(left: b.level * 16.0, top: 1, bottom: 1),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${b.marker}  '),
-            Expanded(child: Text.rich(TextSpan(children: _spans(context, b.text)))),
+            Expanded(child: Text.rich(TextSpan(children: _spans(b.text)))),
           ]),
         );
     }
@@ -166,21 +151,7 @@ class _MarkdownViewState extends State<MarkdownView> {
       .replaceAll('&copy;', '\u00a9')
       .replaceAll('&amp;', '&');
 
-  TextSpan _link(BuildContext context, String label, String url) {
-    var target = _unescape(url.trim());
-    if (!_openable.hasMatch(target)) return TextSpan(text: _unescape(label));
-    if (target.toLowerCase().startsWith('www.')) target = 'https://$target';
-    final tap = TapGestureRecognizer()..onTap = () => openExternal(target);
-    _taps.add(tap);
-    final color = Theme.of(context).colorScheme.primary;
-    return TextSpan(
-      text: _unescape(label),
-      style: TextStyle(color: color, decoration: TextDecoration.underline, decorationColor: color),
-      recognizer: tap,
-    );
-  }
-
-  List<InlineSpan> _spans(BuildContext context, String source) {
+  List<InlineSpan> _spans(String source) {
     final out = <InlineSpan>[];
     var at = 0;
 
@@ -197,21 +168,21 @@ class _MarkdownViewState extends State<MarkdownView> {
       if (m.group(1) != null) {
         out.add(TextSpan(text: m.group(1), style: const TextStyle(fontFamily: 'monospace')));
       } else if (bold != null) {
-        out.add(TextSpan(style: const TextStyle(fontWeight: FontWeight.w700), children: _spans(context, bold)));
+        out.add(TextSpan(style: const TextStyle(fontWeight: FontWeight.w700), children: _spans(bold)));
       } else if (italic != null) {
-        out.add(TextSpan(style: const TextStyle(fontStyle: FontStyle.italic), children: _spans(context, italic)));
+        out.add(TextSpan(style: const TextStyle(fontStyle: FontStyle.italic), children: _spans(italic)));
       } else if (m.group(6) != null) {
         // Documents keep the address visible; release notes show only the link text.
         if (widget.joinWrappedLines) {
           plain('${m.group(6)} (');
-          out.add(_link(context, m.group(7)!, m.group(7)!));
+          out.add(linkSpan(_unescape(m.group(7)!), _unescape(m.group(7)!)));
           plain(')');
         } else {
-          out.add(_link(context, m.group(6)!, m.group(7)!));
+          out.add(linkSpan(_unescape(m.group(6)!), _unescape(m.group(7)!)));
         }
       } else {
         final url = (m.group(8) ?? m.group(9))!;
-        out.add(_link(context, url, url));
+        out.add(linkSpan(_unescape(url), _unescape(url)));
       }
     }
     plain(source.substring(at));

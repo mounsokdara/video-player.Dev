@@ -4,7 +4,7 @@
 - Live Caption asks before it downloads anything: the speech engine is native code from github.com that F-Droid does not build or review, and the Whisper models come from huggingface.co
 - The Network description lists every host the app can contact (api.github.com, github.com, release-assets.githubusercontent.com, huggingface.co, us.aws.cdn.hf.co)
 - The version tag points at the commit that was released
-- Links in the changelog and open source licenses are clickable
+- Links are clickable in the changelog, update dialog, console and every open source license
 - Changelog and open source licenses show formatted Markdown
 - Picture-in-picture shows only the video and captions, with previous, play/pause and next buttons
 - Videos opened from another app share the app window instead of opening a second one
