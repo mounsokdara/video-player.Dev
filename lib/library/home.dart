@@ -1311,7 +1311,7 @@ class _EmptyLibrary extends StatelessWidget {
                         ? const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              SizedBox(width: 32, child: LinearProgressIndicator()),
+                              SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4)),
                               SizedBox(width: 10),
                               Text('Scanning...'),
                             ],
