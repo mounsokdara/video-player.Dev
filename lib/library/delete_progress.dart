@@ -96,7 +96,7 @@ class RootDeleteGuard {
   final List<VideoItem> videos;
 }
 
-enum _RootChoice { cancel, skipInternal, skipMounted, proceed }
+enum _RootChoice { cancel, skipMounted, proceed }
 
 class _RootDecision {
   const _RootDecision(this.choice, {this.onlyVideos = true});
@@ -131,7 +131,6 @@ Future<RootDeleteGuard?> guardRootDelete(
   final rest = paths.where((x) => !roots.containsKey(x)).toList();
   final vids = List<VideoItem>.from(videos);
   for (final entry in roots.entries) {
-    if (decision.choice == _RootChoice.skipInternal && entry.value == _internalLabel) continue;
     if (decision.choice == _RootChoice.skipMounted && entry.value != _internalLabel) continue;
     if (decision.onlyVideos) {
       for (final v in library.videos) {
@@ -249,14 +248,6 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
                 child: _label(_know && _left > 0 ? 'Continue $_left' : 'Continue'),
               ),
             ),
-            if (widget.hasInternal)
-              Expanded(
-                child: FilledButton.tonal(
-                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-                  onPressed: () => Navigator.pop(context, _RootDecision(_RootChoice.skipInternal, onlyVideos: _onlyVideos)),
-                  child: _label('Skip del\ninternal'),
-                ),
-              ),
             if (widget.hasMounted)
               Expanded(
                 child: FilledButton.tonal(
