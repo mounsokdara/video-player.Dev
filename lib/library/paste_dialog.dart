@@ -18,6 +18,10 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
       ..failedPath = dir;
   }
   final job = PasteJob(cut: library.clipCut);
+  job.onConflict = (name, isDir) async {
+    if (!context.mounted) return const ConflictChoice(ConflictAction.cancel);
+    return _askConflict(context, name);
+  };
   _activeJob = job;
   _activeCtx = context;
   final rootNav = Navigator.of(context, rootNavigator: true);
@@ -66,6 +70,71 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
   _activeJob = null;
   _activeCtx = null;
   return res;
+}
+
+Future<ConflictChoice> _askConflict(BuildContext context, String name) async {
+  var action = ConflictAction.replace;
+  var applyAll = false;
+  final res = await showDialog<ConflictChoice>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => AlertDialog(
+        title: const Text('File already exists'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            RadioListTile<ConflictAction>(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Copy and replace'),
+              value: ConflictAction.replace,
+              groupValue: action,
+              onChanged: (v) => setLocal(() => action = v!),
+            ),
+            RadioListTile<ConflictAction>(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Skip this file'),
+              value: ConflictAction.skip,
+              groupValue: action,
+              onChanged: (v) => setLocal(() => action = v!),
+            ),
+            RadioListTile<ConflictAction>(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Copy but keep both files'),
+              subtitle: const Text('Copy is renamed, e.g. name (1).mp4'),
+              value: ConflictAction.keepBoth,
+              groupValue: action,
+              onChanged: (v) => setLocal(() => action = v!),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Apply to subsequent conflicts'),
+              value: applyAll,
+              onChanged: (v) => setLocal(() => applyAll = v ?? false),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, const ConflictChoice(ConflictAction.cancel)),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, ConflictChoice(action, applyToAll: applyAll)),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    ),
+  );
+  return res ?? const ConflictChoice(ConflictAction.cancel);
 }
 
 void revealTransferUi() {

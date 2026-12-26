@@ -23,8 +23,17 @@ class PasteProgress {
   double get fraction => total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
 }
 
+enum ConflictAction { replace, skip, keepBoth, cancel }
+
+class ConflictChoice {
+  const ConflictChoice(this.action, {this.applyToAll = false});
+  final ConflictAction action;
+  final bool applyToAll;
+}
+
 class PasteResult {
   int failed = 0;
+  int skipped = 0;
   String? failedPath;
   bool cancelled = false;
   final List<String> completedSources = [];
@@ -41,7 +50,17 @@ class PasteJob {
   final ValueNotifier<PasteProgress> progress = ValueNotifier(const PasteProgress());
   final ValueNotifier<bool> hidden = ValueNotifier(false);
   bool keepAwake = false;
+  /// Asks the user what to do when the destination already exists.
+  Future<ConflictChoice> Function(String name, bool isDir)? onConflict;
+  /// Choice the user made with "Apply to subsequent conflicts".
+  ConflictChoice? sticky;
   void cancel() => _cancelled = true;
+
+  Future<ConflictChoice> askConflict(String name, bool isDir) async {
+    final ask = onConflict;
+    if (ask == null) return const ConflictChoice(ConflictAction.keepBoth);
+    return ask(name, isDir);
+  }
 }
 
 class _Cancel implements Exception {
@@ -74,7 +93,7 @@ String _uniqueDest(String dir, String name, {required bool isDir}) {
   final ext = isDir ? '' : p.extension(name);
   var n = 1;
   while (true) {
-    dest = p.join(dir, '${stem}_copy${n == 1 ? '' : n}$ext');
+    dest = p.join(dir, '$stem ($n)$ext');
     if (!_exists(dest)) return dest;
     n++;
   }
@@ -190,7 +209,24 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       result.completedSources.add(src);
       continue;
     }
-    final dest = _uniqueDest(dir, p.basename(src), isDir: isDir);
+    var dest = p.join(dir, p.basename(src));
+    if (_exists(dest)) {
+      final choice = job.sticky ?? await job.askConflict(p.basename(src), isDir);
+      if (choice.action == ConflictAction.cancel) {
+        job.cancel();
+        break;
+      }
+      if (choice.applyToAll) job.sticky = choice;
+      if (choice.action == ConflictAction.skip) {
+        result.skipped++;
+        continue;
+      }
+      if (choice.action == ConflictAction.replace) {
+        removePartial(dest);
+      } else {
+        dest = _uniqueDest(dir, p.basename(src), isDir: isDir);
+      }
+    }
     tick(p.basename(src), i + 1, force: true);
 
     if (job.cut) {
