@@ -115,6 +115,18 @@ String uniqueDest(String dir, String name, {required bool isDir}) {
   }
 }
 
+/// Name for a copy pasted into its own folder: clip_copy(1).mp4, or null when it would be over the byte limit.
+String? sameFolderCopyName(String dir, String name, {required bool isDir}) {
+  final stem = isDir ? name : p.basenameWithoutExtension(name);
+  final ext = isDir ? '' : p.extension(name);
+  var n = 1;
+  while (_exists(p.join(dir, '${stem}_copy($n)$ext'))) {
+    n++;
+  }
+  final copyName = '${stem}_copy($n)$ext';
+  return utf8Bytes(copyName) <= maxNameBytes ? copyName : null;
+}
+
 bool _exists(String path) => FileSystemEntity.typeSync(path, followLinks: false) != FileSystemEntityType.notFound;
 
 Future<bool> dirIsWritable(String dir) async {
@@ -228,7 +240,16 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       continue;
     }
     var dest = p.join(dir, p.basename(src));
-    if (_exists(dest)) {
+    if (!job.cut && p.equals(p.dirname(src), dir)) {
+      // Pasting into the same folder never asks: replace would delete the source itself.
+      final copyName = sameFolderCopyName(dir, p.basename(src), isDir: isDir);
+      if (copyName == null) {
+        job.onNameTooLong?.call();
+        result.skipped++;
+        continue;
+      }
+      dest = p.join(dir, copyName);
+    } else if (_exists(dest)) {
       final choice = job.sticky ?? await job.askConflict(src, dir, isDir);
       if (choice.action == ConflictAction.cancel || job.cancelled) {
         job.cancel();

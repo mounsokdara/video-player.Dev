@@ -22,7 +22,8 @@
 - Skeleton loading in the mini player and Changelog
 - Clickable links; Markdown in changelog and licenses
 - Clipboard clears after paste
-- Duplicates are named with a number inside the bracket 
+- Keep both names a duplicate with a number in brackets, like video (1).mp4
+- Copy and paste in the same folder names the copy like video_copy(1).mp4
 - File names limited to 255 bytes, with a counter in Rename
 - Network description lists every host
 - Version tag points at the released commit
