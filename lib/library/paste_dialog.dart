@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import 'package:video_player_app/core/slide_snackbar.dart';
-import 'package:video_player_app/core/widgets.dart' show promptRename;
+import 'package:video_player_app/core/widgets.dart' show notifyNameTooLong, promptRename;
 import 'package:video_player_app/library/file_transfer.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/main.dart' show library;
@@ -38,7 +37,7 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
 
   job.onNameTooLong = () {
     if (!context.mounted) return;
-    SlideSnackBar.show(context, message: nameTooLongMessage, behavior: SnackBarBehavior.floating);
+    notifyNameTooLong(context);
   };
 
   // One dialog at a time: close the progress dialog, ask about the conflict,

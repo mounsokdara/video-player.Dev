@@ -19,7 +19,7 @@
 - Downloading a model without the speech engine offers to get it now, or Later, with its size shown
 - The AI model needed tile in Live Caption opens the Download screen
 - Paste, move and rename show a "File already exists" dialog: Copy and replace, Skip this file, Rename to keep both file, and Apply to subsequent conflicts
-- Rename keeps the file name under 256 bytes (UTF-8). Typing or pasting past 255 bytes is blocked and shows "Your file name is too long. It must be lower than 256 bytes long."
+- Rename keeps the file name under 256 bytes (UTF-8). The rename box shows a byte counter, and typing or pasting past 255 bytes is blocked with "Your file name is too long. It must be lower than 256 bytes long." shown under the box
 
 ## AI models
 - Import a whole folder, every model inside it is found

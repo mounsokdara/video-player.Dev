@@ -747,6 +747,17 @@ Future<bool> confirm(BuildContext context, String title, String body) async {
   return v ?? false;
 }
 
+/// The one place that tells the user a file name is too long.
+/// With a [fieldError] (a text field on screen) the message is shown under that field;
+/// without one it is shown as a snackbar.
+void notifyNameTooLong(BuildContext context, {ValueNotifier<String?>? fieldError}) {
+  if (fieldError != null) {
+    fieldError.value = nameTooLongMessage;
+    return;
+  }
+  SlideSnackBar.show(context, message: nameTooLongMessage, behavior: SnackBarBehavior.floating);
+}
+
 /// Rejects any edit that would push the text over [maxBytes] UTF-8 bytes and calls [onTooLong].
 class _MaxBytesFormatter extends TextInputFormatter {
   _MaxBytesFormatter(this.maxBytes, this.onTooLong);
@@ -763,6 +774,14 @@ class _MaxBytesFormatter extends TextInputFormatter {
 
 Future<String?> promptText(BuildContext context, String title, String initial, {String? error, int? maxBytes}) async {
   final c = TextEditingController(text: initial);
+  // Message shown under the field (the byte limit notice). Cleared by the next accepted edit.
+  final fieldError = ValueNotifier<String?>(null);
+  var lastText = c.text;
+  c.addListener(() {
+    if (c.text == lastText) return;
+    lastText = c.text;
+    if (fieldError.value != null) fieldError.value = null;
+  });
   try {
     return await showModalBottomSheet<String>(
       context: context,
@@ -774,7 +793,7 @@ Future<String?> promptText(BuildContext context, String title, String initial, {
         final pad = SystemBars.rawOf(context);
         void submit() {
           if (maxBytes != null && utf8Bytes(c.text) > maxBytes) {
-            SlideSnackBar.show(ctx, message: nameTooLongMessage, behavior: SnackBarBehavior.floating);
+            notifyNameTooLong(ctx, fieldError: fieldError);
             return;
           }
           Navigator.pop(ctx, c.text);
@@ -788,19 +807,24 @@ Future<String?> promptText(BuildContext context, String title, String initial, {
             children: [
               Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
               const SizedBox(height: 12),
-              TextField(
-                controller: c,
-                autofocus: true,
-                textInputAction: TextInputAction.done,
-                decoration: InputDecoration(border: const OutlineInputBorder(), errorText: error, errorMaxLines: 3),
-                inputFormatters: [
-                  if (maxBytes != null)
-                    _MaxBytesFormatter(
-                      maxBytes,
-                      () => SlideSnackBar.show(ctx, message: nameTooLongMessage, behavior: SnackBarBehavior.floating),
-                    ),
-                ],
-                onSubmitted: (_) => submit(),
+              ListenableBuilder(
+                listenable: Listenable.merge([c, fieldError]),
+                builder: (_, _) => TextField(
+                  controller: c,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
+                    errorText: fieldError.value ?? error,
+                    errorMaxLines: 3,
+                    counterText: maxBytes == null ? null : '${utf8Bytes(c.text)}/$maxBytes bytes',
+                  ),
+                  inputFormatters: [
+                    if (maxBytes != null)
+                      _MaxBytesFormatter(maxBytes, () => notifyNameTooLong(ctx, fieldError: fieldError)),
+                  ],
+                  onSubmitted: (_) => submit(),
+                ),
               ),
               const SizedBox(height: 12),
               Row(
