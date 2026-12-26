@@ -222,7 +222,7 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
           onPressed: ready ? () => Navigator.pop(context, _RootDecision(_RootChoice.proceed, onlyVideos: _onlyVideos)) : null,
-          child: Text(_left > 0 ? 'Continue $_left' : 'Continue'),
+          child: Text(_know && _left > 0 ? 'Continue $_left' : 'Continue'),
         ),
         if (widget.hasInternal)
           TextButton(
