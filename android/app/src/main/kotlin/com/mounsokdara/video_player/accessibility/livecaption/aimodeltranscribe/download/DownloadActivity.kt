@@ -87,36 +87,32 @@ class DownloadActivity : ClassicActivity() {
     }
 
     private fun confirmDownload(item: ModelStore.Item) {
-        // Native code needs its own consent, also when a model download would pull it in.
+        // The speech engine is asked for first, also when a model download would pull it in.
         val engineMissing = !ModelStore.isReady(this, ModelStore.RUNTIME)
         if (item.id == ModelStore.RUNTIME || engineMissing) {
             val engine = ModelStore.item(this, ModelStore.RUNTIME)
-            AlertDialog.Builder(this)
-                .setTitle("Download native code?")
-                .setMessage(
-                    "This downloads native code (libonnxruntime.so and libsherpa-onnx-jni.so) and a voice detection model from the sherpa-onnx project on GitHub (github.com, files served from release-assets.githubusercontent.com). " +
-                        "The app then loads and runs that code. It is checked against a fixed SHA-256 checksum, but it is not built or reviewed by F-Droid, so it bypasses F-Droid's checks.\n\n" +
-                        "Only continue if you accept that. Size: ${mb(engine)}."
-                )
-                .setPositiveButton("Download") { _, _ ->
-                    if (item.id == ModelStore.RUNTIME) ModelStore.download(this, item.id) else confirmModel(item)
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+            askDownload(engine) {
+                if (item.id == ModelStore.RUNTIME) ModelStore.download(this, item.id) else confirmModel(item)
+            }
         } else {
             confirmModel(item)
         }
     }
 
     private fun confirmModel(item: ModelStore.Item) {
+        askDownload(item) { ModelStore.download(this, item.id) }
+    }
+
+    private fun askDownload(item: ModelStore.Item, onDownload: () -> Unit) {
+        // Theme.Black draws the positive button on the left, so "No" is the positive one.
         AlertDialog.Builder(this)
             .setTitle("Download Ai Model")
             .setMessage(
-                "Are you sure you sure you want to download ${item.title} model?\n" +
+                "Are you sure you sure you want to download ${item.title.removeSuffix(" (required)")} model?\n" +
                     "This model is taking arround ${item.totalApprox / 1_000_000} MB and it may take few min to download, Depend on your internet speed."
             )
-            .setPositiveButton("Download") { _, _ -> ModelStore.download(this, item.id) }
-            .setNegativeButton("No", null)
+            .setPositiveButton("No", null)
+            .setNegativeButton("Download") { _, _ -> onDownload() }
             .show()
     }
 }
