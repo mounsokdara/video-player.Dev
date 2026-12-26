@@ -96,7 +96,7 @@ class RootDeleteGuard {
   final List<VideoItem> videos;
 }
 
-enum _RootChoice { cancel, skipInternal, proceed }
+enum _RootChoice { cancel, skipInternal, skipMounted, proceed }
 
 class _RootDecision {
   const _RootDecision(this.choice, {this.onlyVideos = true});
@@ -121,13 +121,18 @@ Future<RootDeleteGuard?> guardRootDelete(
     context: context,
     barrierDismissible: false,
     useRootNavigator: true,
-    builder: (_) => _RootDeleteDialog(typeText: types.join(', '), hasInternal: types.contains(_internalLabel)),
+    builder: (_) => _RootDeleteDialog(
+      typeText: types.join(', '),
+      hasInternal: types.contains(_internalLabel),
+      hasMounted: types.any((t) => t != _internalLabel),
+    ),
   );
   if (decision == null || decision.choice == _RootChoice.cancel) return null;
   final rest = paths.where((x) => !roots.containsKey(x)).toList();
   final vids = List<VideoItem>.from(videos);
   for (final entry in roots.entries) {
     if (decision.choice == _RootChoice.skipInternal && entry.value == _internalLabel) continue;
+    if (decision.choice == _RootChoice.skipMounted && entry.value != _internalLabel) continue;
     if (decision.onlyVideos) {
       for (final v in library.videos) {
         if (v.path.startsWith('${_trimSlash(entry.key)}/') && !vids.any((x) => x.id == v.id)) vids.add(v);
@@ -141,9 +146,10 @@ Future<RootDeleteGuard?> guardRootDelete(
 }
 
 class _RootDeleteDialog extends StatefulWidget {
-  const _RootDeleteDialog({required this.typeText, required this.hasInternal});
+  const _RootDeleteDialog({required this.typeText, required this.hasInternal, required this.hasMounted});
   final String typeText;
   final bool hasInternal;
+  final bool hasMounted;
 
   @override
   State<_RootDeleteDialog> createState() => _RootDeleteDialogState();
@@ -228,6 +234,14 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
           TextButton(
             onPressed: () => Navigator.pop(context, _RootDecision(_RootChoice.skipInternal, onlyVideos: _onlyVideos)),
             child: const Text('Skip del internal'),
+          ),
+        if (widget.hasMounted)
+          TextButton(
+            // With internal storage also selected this still deletes it, so it needs the confirmation.
+            onPressed: widget.hasInternal && !ready
+                ? null
+                : () => Navigator.pop(context, _RootDecision(_RootChoice.skipMounted, onlyVideos: _onlyVideos)),
+            child: const Text('Skip mounted storage'),
           ),
       ],
     );
