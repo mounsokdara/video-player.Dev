@@ -239,6 +239,9 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
                 style: FilledButton.styleFrom(
                   backgroundColor: scheme.error,
                   foregroundColor: scheme.onError,
+                  // Stays in the danger color while waiting for the confirmation.
+                  disabledBackgroundColor: scheme.errorContainer,
+                  disabledForegroundColor: scheme.onErrorContainer,
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                 ),
                 onPressed: ready ? () => Navigator.pop(context, _RootDecision(_RootChoice.proceed, onlyVideos: _onlyVideos)) : null,
@@ -247,16 +250,16 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
             ),
             if (widget.hasInternal)
               Expanded(
-                child: TextButton(
-                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                child: FilledButton.tonal(
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
                   onPressed: () => Navigator.pop(context, _RootDecision(_RootChoice.skipInternal, onlyVideos: _onlyVideos)),
                   child: _label('Skip del\ninternal'),
                 ),
               ),
             if (widget.hasMounted)
               Expanded(
-                child: TextButton(
-                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                child: FilledButton.tonal(
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
                   // With internal storage also selected this still deletes it, so it needs the confirmation.
                   onPressed: widget.hasInternal && !ready
                       ? null
