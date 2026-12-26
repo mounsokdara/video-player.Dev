@@ -73,7 +73,7 @@ class _ConsolePageState extends State<ConsolePage> {
         ],
       ),
       body: !_loaded
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: SizedBox(width: 200, child: LinearProgressIndicator()))
           : RefreshIndicator(
               onRefresh: _refresh,
               child: SingleChildScrollView(

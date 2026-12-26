@@ -1118,7 +1118,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       if (c != null && c.video != null) {
         inner = _video(c, Size(math.max(size.width, 1.0), math.max(size.height, 1.0)), mini: true);
       } else {
-        inner = const VideoSkeleton();
+        inner = const VideoLoading();
       }
     } catch (_) {
       inner = const SizedBox.shrink();
@@ -1135,7 +1135,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
           color: Colors.black,
           child: c != null && c.video != null
               ? _video(c, size, mini: true, fitAs: AspectMode.fit)
-              : const VideoSkeleton(),
+              : const VideoLoading(),
         ),
         if (appSettings.liveCaption)
           Positioned(
@@ -1417,7 +1417,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
           return _video(c, Size(w, h));
         }
       } catch (_) {}
-      return const VideoSkeleton();
+      return const VideoLoading();
     }
 
     final frame = videoBox != null
@@ -1889,7 +1889,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     if (_handedOff) return const ColoredBox(color: Colors.black);
     try {
       if (!c.hasPlayer || c.video == null) {
-        return const VideoSkeleton();
+        return const VideoLoading();
       }
     } catch (_) {
       return const SizedBox.expand();

@@ -58,13 +58,15 @@ class SkeletonBox extends StatelessWidget {
       );
 }
 
-/// Placeholder for a video frame that has not arrived yet. Sits on black.
-class VideoSkeleton extends StatelessWidget {
-  const VideoSkeleton({super.key});
+/// Spinner for a video frame that has not arrived yet. Sits on black. Only video frames use a circle.
+class VideoLoading extends StatelessWidget {
+  const VideoLoading({super.key});
 
   @override
-  Widget build(BuildContext context) => const Skeleton(
-        child: SizedBox.expand(child: SkeletonBox(radius: 0, color: Color(0xFF2B2B30))),
+  Widget build(BuildContext context) => const SizedBox.expand(
+        child: Center(
+          child: FittedBox(fit: BoxFit.scaleDown, child: CircularProgressIndicator(color: Colors.white)),
+        ),
       );
 }
 

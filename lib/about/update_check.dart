@@ -33,7 +33,7 @@ Future<void> checkForUpdate(BuildContext context) async {
       canPop: false,
       child: AlertDialog(
         content: Row(children: [
-          SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 3)),
+          SizedBox(width: 40, child: LinearProgressIndicator()),
           SizedBox(width: 20),
           Expanded(child: Text('Checking for updates...')),
         ]),
