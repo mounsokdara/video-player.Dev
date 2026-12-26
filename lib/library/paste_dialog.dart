@@ -106,7 +106,7 @@ Future<ConflictChoice> _askConflict(BuildContext context, String name) async {
             RadioListTile<ConflictAction>(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: const Text('Copy but keep both files'),
+              title: const Text('Rename to keep both file'),
               subtitle: const Text('Copy is renamed, e.g. name (1).mp4'),
               value: ConflictAction.keepBoth,
               groupValue: action,
