@@ -14,7 +14,8 @@
 - Live Caption model list (name, download link, description) is kept in app data, list.json import is removed
 - Simpler model download confirmation
 - Open source licenses shows the app license and everything it uses, all readable in the app
-- The speech engine is asked for first when you download a model without it, with its size shown
+- Downloading a model without the speech engine offers to get it now, or Later, with its size shown
+- AI models can be downloaded while the speech engine is still downloading
 - The AI model needed tile in Live Caption opens the Download screen
 
 ## AI models
@@ -31,4 +32,3 @@
 - Status bar icons were white on white in light mode on About and Equalizer
 - The same screen no longer opens twice
 - A narrow mini title bar keeps the title, folder and buttons
-- A model can't be started while the speech engine is still downloading

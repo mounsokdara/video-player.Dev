@@ -304,23 +304,21 @@ object ModelStore {
         publish(id, State(true, 0, null))
         Thread {
             try {
-                val chain = if (id != RUNTIME && !isReady(app, RUNTIME)) listOf(RUNTIME, id) else listOf(id)
-                val total = chain.sumOf { item(app, it).totalApprox }.coerceAtLeast(1L)
+                val files = item(app, id).files
+                val total = files.sumOf { it.approx }.coerceAtLeast(1L)
                 var base = 0L
                 val unpacked = HashSet<String>()
-                for (cid in chain) {
-                    for (f in item(app, cid).files) {
-                        val onBytes = { got: Long ->
-                            val p = ((base + got) * 1000L / total).toInt().coerceIn(0, 999)
-                            publish(id, State(true, p, null))
-                        }
-                        if (f.entry != null) {
-                            if (unpacked.add(f.url)) fetchFromArchive(app, item(app, cid).files.filter { it.url == f.url }, cancel, onBytes)
-                        } else {
-                            fetch(app, f, cancel, onBytes)
-                        }
-                        base += f.approx
+                for (f in files) {
+                    val onBytes = { got: Long ->
+                        val p = ((base + got) * 1000L / total).toInt().coerceIn(0, 999)
+                        publish(id, State(true, p, null))
                     }
+                    if (f.entry != null) {
+                        if (unpacked.add(f.url)) fetchFromArchive(app, files.filter { it.url == f.url }, cancel, onBytes)
+                    } else {
+                        fetch(app, f, cancel, onBytes)
+                    }
+                    base += f.approx
                 }
                 publish(id, State(false, 1000, null))
             } catch (_: Cancelled) {
