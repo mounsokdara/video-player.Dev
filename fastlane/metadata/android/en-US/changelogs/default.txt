@@ -1,6 +1,7 @@
-• "File already exists" dialog: replace, skip or keep both
-• File names are limited to 255 bytes
-• Skeleton loading in the mini player and Changelog
+• "File already exists": replace, skip or keep both
+• Warning before deleting a whole storage
+• Clipboard clears after paste
+• File names limited to 255 bytes
 • Import AI models from a folder or files
 • Set default, rename, export and delete models
 • Clickable links and formatted changelog
