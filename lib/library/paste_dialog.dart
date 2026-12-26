@@ -28,6 +28,8 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
 
   void showUi() {
     if (!context.mounted) return;
+    // Set before the first frame: a job that ends right away must still close this dialog.
+    job.hidden.value = false;
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -56,7 +58,7 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
       if (choice.action != ConflictAction.cancel) break;
       if (!context.mounted || await confirmCancelProcess(context, job.cut)) break;
     }
-    if (reopen && context.mounted) {
+    if (reopen && choice.action != ConflictAction.cancel && context.mounted) {
       await Future<void>.delayed(_dialogSwap);
       showUi();
     }
