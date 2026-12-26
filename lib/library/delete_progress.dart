@@ -168,6 +168,7 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final ready = _know && _left <= 0;
+    final dark = scheme.brightness == Brightness.dark;
     return AlertDialog(
       title: Text('WARNING', style: TextStyle(color: scheme.error, fontWeight: FontWeight.w800)),
       content: SingleChildScrollView(
@@ -216,11 +217,9 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
             Expanded(
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: scheme.error,
-                  foregroundColor: scheme.onError,
-                  // Greyed red while locked, so it does not look tappable yet.
-                  disabledBackgroundColor: Color.alphaBlend(scheme.errorContainer.withValues(alpha: 0.35), scheme.surfaceContainerHighest),
-                  disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.45),
+                  // Dark red from the theme when enabled; the locked state keeps the default Material grey.
+                  backgroundColor: dark ? scheme.errorContainer : scheme.error,
+                  foregroundColor: dark ? scheme.onErrorContainer : scheme.onError,
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                 ),
                 onPressed: ready ? () => Navigator.pop(context, _RootDecision(_RootChoice.proceed, onlyVideos: _onlyVideos)) : null,
