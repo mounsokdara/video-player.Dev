@@ -317,6 +317,18 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   void didChangeAppLifecycleState(AppLifecycleState state) {
     DeveloperLog.lifecycle('state=${state.name}');
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      // Drop tap effects so none of them is drawn again when the player comes back.
+      if (mounted) {
+        setState(() {
+          _ripples.clear();
+          _activeRipples = 0;
+          _midBursts.clear();
+          _midHide?.cancel();
+          _midOn = false;
+          _resetSide('left');
+          _resetSide('right');
+        });
+      }
       _persistProgress();
       unawaited(PlaybackSession.onAway(
         engine: vc,

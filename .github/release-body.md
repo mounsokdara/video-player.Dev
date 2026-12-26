@@ -33,3 +33,4 @@
 - Status bar icons were white on white in light mode on About and Equalizer
 - The same screen no longer opens twice
 - A narrow mini title bar keeps the title, folder and buttons
+- Tap ripples, seek arcs and the play/pause burst no longer play again after the app is minimized and reopened, or when the YouTube player is minimized or maximized

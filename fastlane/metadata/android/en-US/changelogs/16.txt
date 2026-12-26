@@ -7,4 +7,4 @@
 • One window for videos from other apps
 • Mini player can reverse mid-animation
 • Unsupported files show a short message
-• Fixes for duplicate screens, mini title bar and status bar icons
+• Fixes for duplicate screens, mini title bar, status bar icons and tap ripples replaying
