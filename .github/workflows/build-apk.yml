@@ -269,10 +269,32 @@ jobs:
       - name: Build (identical to the F-Droid recipe, no signing key present)
         working-directory: /home/vagrant/build/com.mounsokdara.video_player
         run: |
+          set +e
           export PUB_CACHE="$FD_APP/.pub-cache"
-          bash scripts/patch-jni-build-id.sh
-          "$FD_FLUTTER/bin/flutter" build apk --release --flavor fdroid --split-per-abi --target-platform ${{ matrix.platform }} \
-            --dart-define=FDROID=true --dart-define=APP_VERSION=$(cut -d+ -f1 version.txt) --dart-define=APP_BUILD=$(cut -d+ -f2 version.txt | tr -d '[:space:]')
+          bash scripts/patch-jni-build-id.sh || exit 1
+          CMD=("$FD_FLUTTER/bin/flutter" build apk --release --flavor fdroid --split-per-abi --target-platform ${{ matrix.platform }}
+            --dart-define=FDROID=true --dart-define=APP_VERSION=$(cut -d+ -f1 version.txt) --dart-define=APP_BUILD=$(cut -d+ -f2 version.txt | tr -d '[:space:]'))
+          # The Gradle plugin portal sometimes answers "not found" or 429 for a plugin that exists; the
+          # same command succeeds a minute later, so retry only for that and fail at once on real errors.
+          code=1
+          for attempt in 1 2 3 4; do
+            echo "Build attempt $attempt"
+            "${CMD[@]}" 2>&1 | tee /tmp/build.log
+            code=${PIPESTATUS[0]}
+            if [ "$code" -eq 0 ]; then
+              break
+            fi
+            if grep -qE "org.gradle.kotlin.kotlin-dsl|was not found in any of the following sources|Too Many Requests|status code 429|Could not GET|Could not resolve io.flutter" /tmp/build.log; then
+              echo "Transient network/rate-limit failure; waiting then retrying"
+              sleep $((attempt * 45))
+              continue
+            fi
+            break
+          done
+          if [ "$code" -ne 0 ]; then
+            grep -n -E "^e: |error:|FAILURE|What went wrong|Execution failed|AAPT|not found|Unresolved|Could not|not supported" /tmp/build.log | head -15 | while IFS= read -r l; do echo "::error::${l:0:480}"; done
+          fi
+          exit $code
       - name: Check versionCode and that no runner path leaked into the app
         working-directory: /home/vagrant/build/com.mounsokdara.video_player
         run: |
