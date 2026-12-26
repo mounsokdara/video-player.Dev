@@ -11,6 +11,7 @@
 - Duplicate copies are named "name (1).ext" instead of "name_copy.ext"
 
 ## New
+- Cancelling a copy or move asks for confirmation first, in the same dialog
 - The mini player can be opened or closed while its animation is still running
 - Live Caption model list (name, download link, description) is kept in app data
 - A confirmation is shown before an AI model downloads

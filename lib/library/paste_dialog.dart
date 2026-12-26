@@ -55,6 +55,10 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
     var choice = const ConflictChoice(ConflictAction.cancel);
     while (context.mounted) {
       choice = await askConflictDialog(context, name, dir: destDir, isDir: isDir);
+      if (choice.action == ConflictAction.cancel) {
+        if (!context.mounted || await confirmCancelProcess(context, job.cut)) break;
+        continue;
+      }
       if (choice.action != ConflictAction.keepBoth) break;
       if (!context.mounted) {
         choice = const ConflictChoice(ConflictAction.cancel);
@@ -123,6 +127,23 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
     _activeCtx = null;
   }
   return res;
+}
+
+/// Asks whether to stop the whole copy / move. Returns true for Yes.
+Future<bool> confirmCancelProcess(BuildContext context, bool cut) async {
+  final yes = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      title: Text(cut ? 'Cancel moving?' : 'Cancel copying?'),
+      content: const Text('Files that are already finished stay in the destination. The file in progress is removed.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
+        TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
+      ],
+    ),
+  );
+  return yes ?? false;
 }
 
 Future<ConflictChoice> askConflictDialog(BuildContext context, String name, {String? dir, bool isDir = false}) async {
@@ -232,6 +253,7 @@ class _PasteDialog extends StatefulWidget {
 
 class _PasteDialogState extends State<_PasteDialog> {
   bool _cancelling = false;
+  bool _confirming = false;
 
   @override
   void initState() {
@@ -259,6 +281,31 @@ class _PasteDialogState extends State<_PasteDialog> {
   Widget build(BuildContext context) {
     final job = widget.job;
     final cs = Theme.of(context).colorScheme;
+    if (_confirming) {
+      return AlertDialog(
+        title: Text(job.cut ? 'Cancel moving?' : 'Cancel copying?'),
+        content: Text(
+          'Files that are already finished stay in the destination. The file in progress is removed.',
+          style: TextStyle(color: cs.onSurfaceVariant),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => setState(() => _confirming = false),
+            child: const Text('No'),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _confirming = false;
+                _cancelling = true;
+              });
+              job.cancel();
+            },
+            child: const Text('Yes'),
+          ),
+        ],
+      );
+    }
     return AlertDialog(
       title: Text(job.cut ? 'Moving' : 'Copying'),
       content: ValueListenableBuilder<PasteProgress>(
@@ -314,12 +361,7 @@ class _PasteDialogState extends State<_PasteDialog> {
           child: const Text('Background'),
         ),
         TextButton(
-          onPressed: _cancelling
-              ? null
-              : () {
-                  setState(() => _cancelling = true);
-                  job.cancel();
-                },
+          onPressed: _cancelling ? null : () => setState(() => _confirming = true),
           child: Text(_cancelling ? 'Cancelling…' : 'Cancel'),
         ),
       ],
