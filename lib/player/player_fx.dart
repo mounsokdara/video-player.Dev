@@ -22,8 +22,6 @@ class RippleSpec {
   final Offset local;
   final double radius;
   final TapZone zone;
-  /// A newer ripple started in the same zone: this one fades out quickly so spamming never stacks them.
-  bool superseded = false;
 }
 
 class MidBurst {
@@ -170,16 +168,8 @@ class _RippleBlob extends StatefulWidget {
   State<_RippleBlob> createState() => _RippleBlobState();
 }
 
-class _RippleBlobState extends State<_RippleBlob> with TickerProviderStateMixin {
+class _RippleBlobState extends State<_RippleBlob> with SingleTickerProviderStateMixin {
   late final AnimationController _c;
-  late final AnimationController _out;
-  bool _done = false;
-
-  void _finish() {
-    if (_done) return;
-    _done = true;
-    widget.onDone();
-  }
 
   @override
   void initState() {
@@ -188,30 +178,15 @@ class _RippleBlobState extends State<_RippleBlob> with TickerProviderStateMixin 
       vsync: this,
       duration: widget.reduceMotion ? Duration.zero : const Duration(milliseconds: 1150),
     );
-    _out = AnimationController(
-      vsync: this,
-      duration: widget.reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
-    );
     _c.addStatusListener((s) {
-      if (s == AnimationStatus.completed) _finish();
-    });
-    _out.addStatusListener((s) {
-      if (s == AnimationStatus.completed) _finish();
+      if (s == AnimationStatus.completed) widget.onDone();
     });
     _c.forward();
-    if (widget.spec.superseded) _out.forward();
-  }
-
-  @override
-  void didUpdateWidget(covariant _RippleBlob old) {
-    super.didUpdateWidget(old);
-    if (widget.spec.superseded && !_out.isAnimating && _out.value == 0) _out.forward();
   }
 
   @override
   void dispose() {
     _c.dispose();
-    _out.dispose();
     super.dispose();
   }
 
@@ -225,11 +200,11 @@ class _RippleBlobState extends State<_RippleBlob> with TickerProviderStateMixin 
       width: d,
       height: d,
       child: AnimatedBuilder(
-        animation: Listenable.merge([_c, _out]),
+        animation: _c,
         builder: (_, _) {
           final t = _c.value;
           final scale = t < 0.70 ? const Cubic(0.18, 0.62, 0.30, 1).transform(t / 0.70) : 1.0;
-          final opacity = (t < 0.70 ? 0.55 : 0.55 * (1 - (t - 0.70) / 0.30)) * (1 - _out.value);
+          final opacity = t < 0.70 ? 0.55 : 0.55 * (1 - (t - 0.70) / 0.30);
           return Transform.scale(
             scale: scale,
             child: Opacity(

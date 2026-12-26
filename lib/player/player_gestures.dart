@@ -351,9 +351,6 @@ extension PlayerGestures on _PlayerPageState {
   }
 
   void _spawnRipple(TapZone zone, Offset pos, Size size) {
-    for (final older in _ripples) {
-      if (older.zone == zone) older.superseded = true;
-    }
     final spec = makeRipple(id: _rippleSeq++, zone: zone, pos: pos, size: size);
     _ripples.add(spec);
     _activeRipples++;
