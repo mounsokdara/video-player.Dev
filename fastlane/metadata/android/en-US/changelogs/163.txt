@@ -1,4 +1,5 @@
 • Warning before deleting a whole storage
+• "Skip mounted" keeps storage untouched
 • "File already exists": replace, skip, keep both
 • Import and manage AI models
 • Asks before AI downloads
