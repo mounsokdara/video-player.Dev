@@ -76,7 +76,7 @@ jobs:
           flutter-version: "3.47.2"
           channel: stable
           cache: true
-      - run: node scripts/gen-assets.mjs
+      - run: bash scripts/gen-assets.sh
       - run: flutter pub get
       - name: Install NDK from Flutter
         run: |
@@ -236,7 +236,7 @@ jobs:
           sudo mkdir -p /home/vagrant/build/srclib
           sudo chown -R "$USER" /home/vagrant
           rsync -a --exclude=.github "$GITHUB_WORKSPACE"/ "$FD_APP"/
-          cd "$FD_APP" && node scripts/gen-assets.mjs
+          cd "$FD_APP" && bash scripts/gen-assets.sh
       - name: Flutter SDK exactly like the F-Droid recipe (git checkout of the pinned version)
         run: |
           FV=$(sed -n -E 's/.*flutter-version:[[:space:]]*"?([0-9.]+).*/\1/p' .github/workflows/build-apk.yml | head -n1)
