@@ -241,7 +241,7 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
             onPressed: widget.hasInternal && !ready
                 ? null
                 : () => Navigator.pop(context, _RootDecision(_RootChoice.skipMounted, onlyVideos: _onlyVideos)),
-            child: const Text('Skip mounted storage'),
+            child: const Text('Skip mounted'),
           ),
       ],
     );
