@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:video_player_app/settings/settings.dart';
 
-/// Pulses every [SkeletonBox] under it. Stays still when motion is reduced.
+/// Sweeps a light band across every [SkeletonBox] under it. Stays still when motion is reduced.
 class Skeleton extends StatefulWidget {
   const Skeleton({super.key, required this.child});
   final Widget child;
@@ -12,31 +12,39 @@ class Skeleton extends StatefulWidget {
 }
 
 class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+  late final AnimationController _sweep = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (appSettings.reduceMotion || MediaQuery.disableAnimationsOf(context)) {
-      _pulse
+      _sweep
         ..stop()
-        ..value = 1;
-    } else if (!_pulse.isAnimating) {
-      _pulse.repeat(reverse: true);
+        ..value = 0;
+    } else if (!_sweep.isAnimating) {
+      _sweep.repeat();
     }
   }
 
   @override
   void dispose() {
-    _pulse.dispose();
+    _sweep.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => Semantics(
         label: 'Loading',
-        child: FadeTransition(opacity: Tween<double>(begin: 0.45, end: 1).animate(_pulse), child: widget.child),
+        child: _Shimmer(sweep: _sweep, child: widget.child),
       );
+}
+
+class _Shimmer extends InheritedWidget {
+  const _Shimmer({required this.sweep, required super.child});
+  final Animation<double> sweep;
+
+  @override
+  bool updateShouldNotify(_Shimmer old) => old.sweep != sweep;
 }
 
 /// One grey placeholder block. Without a size it fills its parent.
@@ -48,14 +56,31 @@ class SkeletonBox extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: color ?? Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(radius),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final base = color ?? scheme.surfaceContainerHighest;
+    final shine = Color.alphaBlend(scheme.onSurface.withValues(alpha: 0.16), base);
+    final sweep = context.dependOnInheritedWidgetOfExactType<_Shimmer>()?.sweep ?? const AlwaysStoppedAnimation<double>(0);
+    return AnimatedBuilder(
+      animation: sweep,
+      builder: (context, _) {
+        // The band starts left of the box and leaves on the right; at 0 it is fully outside.
+        final x = -3 + 4 * sweep.value;
+        return Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(x, -0.3),
+              end: Alignment(x + 2, 0.3),
+              colors: [base, shine, base],
+            ),
+            borderRadius: BorderRadius.circular(radius),
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Spinner for a video frame that has not arrived yet. Sits on black. Only video frames use a circle.
