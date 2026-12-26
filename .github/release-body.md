@@ -18,7 +18,7 @@
 - Open source licenses shows the app license and everything it uses, all readable in the app
 - Downloading a model without the speech engine offers to get it now, or Later, with its size shown
 - The AI model needed tile in Live Caption opens the Download screen
-- Paste, move and rename show a "File already exists" dialog: Copy and replace, Skip this file, Rename to keep both file, and Apply to subsequent conflicts
+- Paste, move and rename show a "File already exists" dialog: Copy and replace, Skip this file, Rename to keep both file, and Apply to subsequent conflicts. The dialog scrolls on short screens. Keep both saves as "name (1).ext" without asking for a name; if that name would be over 255 bytes, a bottom sheet says so and the file is not changed
 - Rename keeps the file name under 256 bytes (UTF-8). The rename box shows a byte counter, and typing or pasting past 255 bytes is blocked with "Your file name is too long. It must be lower than 256 bytes long." shown under the box
 
 ## AI models
