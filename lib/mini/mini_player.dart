@@ -125,12 +125,14 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         child: const SizedBox.expand(),
       );
 
-  // Swipe up opens, swipe down closes, tap reverses.
+  // Swipe up opens, swipe down closes. A tap only ever opens: it never minimizes.
   void _endCatch(PointerEvent e) {
     _catchPointer = null;
     if (e is! PointerUpEvent || _closingOut || _dismissed) return;
     final dy = e.position.dy - _catchStart.dy;
-    final open = dy.abs() > _slop ? dy < 0 : !_wantFull;
+    final swiped = dy.abs() > _slop;
+    if (!swiped && _wantFull) return;
+    final open = swiped ? dy < 0 : true;
     if (_isDocked) {
       _dockSettle(open);
     } else if (open) {
