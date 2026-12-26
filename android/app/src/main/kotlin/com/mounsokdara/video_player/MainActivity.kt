@@ -810,7 +810,8 @@ open class MainActivity : FlutterActivity() {
     /** Finish this activity when the external viewer is closed (returns to the other app). */
     fun finishViewer() {
         try {
-            finishAndRemoveTask()
+            // The viewer can share the library's task; removing that task would close the library too.
+            if (isTaskRoot) finishAndRemoveTask() else finish()
         } catch (_: Exception) {
             try {
                 finish()
