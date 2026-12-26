@@ -63,6 +63,8 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   bool _inPip = false;
+  // Sits above every page, sheet and dialog, so the PiP window only ever shows the video.
+  OverlayEntry? _pipEntry;
   late int index;
   PlaybackEngine? vc;
   bool ready = false;
@@ -264,7 +266,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     persistTimer = Timer.periodic(const Duration(seconds: 4), (_) => _persistProgress());
     events = AndroidBridge.events().listen((e) {
       if (e['type'] == 'pip') {
-        if (mounted) setState(() => _inPip = e['on'] == true);
+        if (mounted) _setPip(e['on'] == true);
       } else if (e['type'] == 'media') {
         switch (e['action']) {
           case 'play':
@@ -290,6 +292,25 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
         }
       }
     });
+  }
+
+  void _setPip(bool on) {
+    if (on == _inPip) return;
+    setState(() => _inPip = on);
+    if (on) {
+      final entry = OverlayEntry(
+        builder: (context) => Material(color: Colors.black, child: _pipStage(vc, MediaQuery.sizeOf(context))),
+      );
+      _pipEntry = entry;
+      Navigator.of(context, rootNavigator: true).overlay!.insert(entry);
+    } else {
+      _removePipEntry();
+    }
+  }
+
+  void _removePipEntry() {
+    _pipEntry?.remove();
+    _pipEntry = null;
   }
 
   @override
@@ -973,6 +994,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     AndroidBridge.setPlaying(false);
     AndroidBridge.setPipEnabled(false);
     AndroidBridge.setOrientation('none');
+    _removePipEntry();
     SystemBars.alwaysHide = false;
     SystemBars.setStrip(SystemBars.homeStrip);
     SystemBars.apply(icons: Brightness.light, contrast: true, hide: false);
@@ -1037,7 +1059,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     final dockLink = widget.dock;
     final Widget body;
     if (_inPip) {
-      body = _pipStage(c, size);
+      // The video lives in the overlay entry while in PiP, redraw it when the player changes.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _pipEntry?.markNeedsBuild());
+      body = const ColoredBox(color: Colors.black);
     } else if (dockLink != null && dockLink.closing) {
       body = const ColoredBox(color: Colors.black);
     } else if (dockLink != null && dockLink.open.value < 0.35) {

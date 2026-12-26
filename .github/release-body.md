@@ -6,7 +6,7 @@
 - The version tag points at the commit that was released
 - Links are clickable in the changelog, update dialog, console and every open source license
 - Changelog and open source licenses show formatted Markdown
-- Picture-in-picture shows only the video and captions, with previous, play/pause and next buttons
+- Picture-in-picture shows only the video and captions, with previous, play/pause and next buttons, even when the equalizer or playlist is open
 - Videos opened from another app share the app window instead of opening a second one
 
 ## New
