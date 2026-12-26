@@ -8,7 +8,6 @@
 - Changelog and open source licenses show formatted Markdown
 - Picture-in-picture shows only the video and captions, with previous, play/pause and next buttons, even when the equalizer or playlist is open
 - Videos opened from another app share the app window instead of opening a second one
-- Conflict dialog and progress dialog appear one at a time, not stacked
 - Duplicate copies are named "name (1).ext" instead of "name_copy.ext"
 
 ## New
@@ -36,8 +35,4 @@
 - Opening a second video from another app kept playing the first one, now it replaces it
 - Status bar icons were white on white in light mode on About and Equalizer
 - The same screen no longer opens twice
-- A narrow mini title bar keeps the title, folder and buttons
 - Tap ripples, seek arcs and the play/pause burst no longer play again after the app is minimized and reopened, or when the YouTube player is minimized or maximized, and they are drawn under the controls instead of on top of them
-- Mini player: a tap only opens while its animation runs, it no longer minimizes
-- Later button in the model download dialog uses the right argument order
-- Model download dialog uses "No" instead of "Cancel", and the requested wording
