@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'package:video_player_app/core/slide_snackbar.dart';
+import 'package:video_player_app/core/widgets.dart' show promptRename;
 import 'package:video_player_app/library/file_transfer.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/main.dart' show library;
@@ -33,16 +36,41 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
     );
   }
 
+  job.onNameTooLong = () {
+    if (!context.mounted) return;
+    SlideSnackBar.show(context, message: nameTooLongMessage, behavior: SnackBarBehavior.floating);
+  };
+
   // One dialog at a time: close the progress dialog, ask about the conflict,
-  // then bring the progress dialog back.
-  job.onConflict = (name, isDir) async {
-    if (!context.mounted) return const ConflictChoice(ConflictAction.cancel);
+  // then bring the progress dialog back. "Rename to keep both file" reuses the
+  // rename prompt, so the same name rules and the 255 byte limit apply.
+  job.onConflict = (srcPath, destDir, isDir) async {
+    final name = p.basename(srcPath);
     final reopen = !job.hidden.value;
     if (reopen) {
+      job.hidden.value = true;
       rootNav.pop();
       await Future<void>.delayed(_dialogSwap);
     }
-    final choice = await askConflictDialog(context, name);
+    var choice = const ConflictChoice(ConflictAction.cancel);
+    while (context.mounted) {
+      choice = await askConflictDialog(context, name, dir: destDir, isDir: isDir);
+      if (choice.action != ConflictAction.keepBoth) break;
+      if (!context.mounted) {
+        choice = const ConflictChoice(ConflictAction.cancel);
+        break;
+      }
+      final newName = await promptRename(
+        context,
+        p.join(destDir, name),
+        isDir: isDir,
+        suggested: p.basename(uniqueDest(destDir, name, isDir: isDir)),
+      );
+      if (newName != null) {
+        choice = ConflictChoice(ConflictAction.keepBoth, applyToAll: choice.applyToAll, newName: newName);
+        break;
+      }
+    }
     if (reopen && context.mounted) {
       await Future<void>.delayed(_dialogSwap);
       showUi();
@@ -71,23 +99,35 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
   };
   job.progress.addListener(progListener);
 
-  final res = await library.pasteInto(dir, job: job);
-  job.progress.removeListener(progListener);
-  await AndroidBridge.cancelTransferNotification();
-  if (job.keepAwake) {
+  var res = PasteResult()
+    ..failed = 1
+    ..failedPath = dir;
+  try {
+    res = await library.pasteInto(dir, job: job);
+  } catch (_) {
+    // Fall through with the failed result so the dialog and notification are always cleaned up.
+  } finally {
+    job.progress.removeListener(progListener);
     try {
-      await WakelockPlus.disable();
+      await AndroidBridge.cancelTransferNotification();
     } catch (_) {}
+    if (job.keepAwake) {
+      try {
+        await WakelockPlus.disable();
+      } catch (_) {}
+    }
+    if (context.mounted && !job.hidden.value) {
+      rootNav.pop();
+    }
+    _activeJob = null;
+    _activeCtx = null;
   }
-  if (context.mounted && !job.hidden.value) {
-    rootNav.pop();
-  }
-  _activeJob = null;
-  _activeCtx = null;
   return res;
 }
 
-Future<ConflictChoice> askConflictDialog(BuildContext context, String name) async {
+Future<ConflictChoice> askConflictDialog(BuildContext context, String name, {String? dir, bool isDir = false}) async {
+  // Keep both adds " (1)" to the name; when that no longer fits in 255 bytes the option is disabled.
+  final keepBothFits = dir == null || utf8Bytes(p.basename(uniqueDest(dir, name, isDir: isDir))) <= maxNameBytes;
   var action = ConflictAction.replace;
   var applyAll = false;
   final res = await showDialog<ConflictChoice>(
@@ -122,10 +162,10 @@ Future<ConflictChoice> askConflictDialog(BuildContext context, String name) asyn
               contentPadding: EdgeInsets.zero,
               dense: true,
               title: const Text('Rename to keep both file'),
-              subtitle: const Text('Copy is renamed, e.g. name (1).mp4'),
+              subtitle: Text(keepBothFits ? 'Opens rename, e.g. name (1).mp4' : 'File name is too long to keep both'),
               value: ConflictAction.keepBoth,
               groupValue: action,
-              onChanged: (v) => setLocal(() => action = v!),
+              onChanged: keepBothFits ? (v) => setLocal(() => action = v!) : null,
             ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,

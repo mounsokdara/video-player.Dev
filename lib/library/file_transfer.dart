@@ -1,7 +1,15 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+
+/// Android allows at most 255 bytes in a file name (UTF-8), so it must be lower than 256.
+const maxNameBytes = 255;
+const nameTooLongMessage = 'Your file name is too long. It must be lower than 256 bytes long.';
+
+int utf8Bytes(String text) => utf8.encode(text).length;
 
 class PasteProgress {
   const PasteProgress({
@@ -26,9 +34,11 @@ class PasteProgress {
 enum ConflictAction { replace, skip, keepBoth, cancel }
 
 class ConflictChoice {
-  const ConflictChoice(this.action, {this.applyToAll = false});
+  const ConflictChoice(this.action, {this.applyToAll = false, this.newName});
   final ConflictAction action;
   final bool applyToAll;
+  /// For keepBoth: the name the user typed in the rename prompt.
+  final String? newName;
 }
 
 class PasteResult {
@@ -51,15 +61,17 @@ class PasteJob {
   final ValueNotifier<bool> hidden = ValueNotifier(false);
   bool keepAwake = false;
   /// Asks the user what to do when the destination already exists.
-  Future<ConflictChoice> Function(String name, bool isDir)? onConflict;
+  Future<ConflictChoice> Function(String srcPath, String dir, bool isDir)? onConflict;
+  /// Called when a keep-both name would not fit in 255 bytes.
+  VoidCallback? onNameTooLong;
   /// Choice the user made with "Apply to subsequent conflicts".
   ConflictChoice? sticky;
   void cancel() => _cancelled = true;
 
-  Future<ConflictChoice> askConflict(String name, bool isDir) async {
+  Future<ConflictChoice> askConflict(String srcPath, String dir, bool isDir) async {
     final ask = onConflict;
     if (ask == null) return const ConflictChoice(ConflictAction.keepBoth);
-    return ask(name, isDir);
+    return ask(srcPath, dir, isDir);
   }
 }
 
@@ -146,6 +158,8 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
   Future<void> copyFile(File src, String dest, int item) async {
     Directory(p.dirname(dest)).createSync(recursive: true);
     final out = File(dest).openWrite();
+    // A failed open is reported through flush/close below; keep it from also escaping as an unhandled error.
+    unawaited(out.done.then<void>((_) {}, onError: (Object _) {}));
     var sinceFlush = 0;
     try {
       await for (final chunk in src.openRead()) {
@@ -211,12 +225,12 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
     }
     var dest = p.join(dir, p.basename(src));
     if (_exists(dest)) {
-      final choice = job.sticky ?? await job.askConflict(p.basename(src), isDir);
-      if (choice.action == ConflictAction.cancel) {
+      final choice = job.sticky ?? await job.askConflict(src, dir, isDir);
+      if (choice.action == ConflictAction.cancel || job.cancelled) {
         job.cancel();
         break;
       }
-      if (choice.applyToAll) job.sticky = choice;
+      if (choice.applyToAll) job.sticky = ConflictChoice(choice.action, applyToAll: true);
       if (choice.action == ConflictAction.skip) {
         result.skipped++;
         continue;
@@ -224,7 +238,17 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       if (choice.action == ConflictAction.replace) {
         removePartial(dest);
       } else {
-        dest = uniqueDest(dir, p.basename(src), isDir: isDir);
+        // Keep both: the name comes from the rename prompt, or is generated when "apply to all" is on.
+        var keepName = choice.newName ?? p.basename(uniqueDest(dir, p.basename(src), isDir: isDir));
+        if (_exists(p.join(dir, keepName))) {
+          keepName = p.basename(uniqueDest(dir, keepName, isDir: isDir));
+        }
+        if (utf8Bytes(keepName) > maxNameBytes) {
+          job.onNameTooLong?.call();
+          result.skipped++;
+          continue;
+        }
+        dest = p.join(dir, keepName);
       }
     }
     tick(p.basename(src), i + 1, force: true);

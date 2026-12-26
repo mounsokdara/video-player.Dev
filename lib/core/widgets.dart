@@ -821,10 +821,10 @@ Future<String?> promptText(BuildContext context, String title, String initial, {
   }
 }
 
-Future<String?> promptRename(BuildContext context, String path, {bool isDir = false}) async {
+Future<String?> promptRename(BuildContext context, String path, {bool isDir = false, String? suggested}) async {
   final current = pth.basename(path);
   final dir = pth.dirname(path);
-  var initial = current;
+  var initial = suggested ?? current;
   String? error;
   while (true) {
     final input = await promptText(context, 'Rename', initial, error: error, maxBytes: maxNameBytes);
@@ -835,7 +835,7 @@ Future<String?> promptRename(BuildContext context, String path, {bool isDir = fa
     if (error == null) {
       final target = pth.join(dir, name);
       if (File(target).existsSync() || Directory(target).existsSync()) {
-        final choice = await askConflictDialog(context, name);
+        final choice = await askConflictDialog(context, name, dir: dir, isDir: isDir);
         if (!context.mounted) return null;
         switch (choice.action) {
           case ConflictAction.cancel:
@@ -853,7 +853,10 @@ Future<String?> promptRename(BuildContext context, String path, {bool isDir = fa
             }
             return name;
           case ConflictAction.keepBoth:
-            return pth.basename(uniqueDest(dir, name, isDir: isDir));
+            // Same rename prompt again, with a free name suggested.
+            initial = pth.basename(uniqueDest(dir, name, isDir: isDir));
+            error = null;
+            continue;
         }
       }
     }
