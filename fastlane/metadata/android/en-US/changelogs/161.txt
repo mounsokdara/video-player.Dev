@@ -7,5 +7,5 @@
 • PiP has previous, play/pause and next
 • Live Caption asks before downloading
 • One window for videos from other apps
-• Floating mini player reverses mid-animation
+• Floating mini player can reverse
 • Unsupported files show a short message
