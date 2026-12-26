@@ -34,11 +34,9 @@ class PasteProgress {
 enum ConflictAction { replace, skip, keepBoth, cancel }
 
 class ConflictChoice {
-  const ConflictChoice(this.action, {this.applyToAll = false, this.newName});
+  const ConflictChoice(this.action, {this.applyToAll = false});
   final ConflictAction action;
   final bool applyToAll;
-  /// For keepBoth: the name the user typed in the rename prompt.
-  final String? newName;
 }
 
 class PasteResult {
@@ -63,7 +61,7 @@ class PasteJob {
   /// Asks the user what to do when the destination already exists.
   Future<ConflictChoice> Function(String srcPath, String dir, bool isDir)? onConflict;
   /// Called when a keep-both name would not fit in 255 bytes.
-  VoidCallback? onNameTooLong;
+  Future<void> Function()? onNameTooLong;
   /// Choice the user made with "Apply to subsequent conflicts".
   ConflictChoice? sticky;
   void cancel() => _cancelled = true;
@@ -238,13 +236,11 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       if (choice.action == ConflictAction.replace) {
         removePartial(dest);
       } else {
-        // Keep both: the name comes from the rename prompt, or is generated when "apply to all" is on.
-        var keepName = choice.newName ?? p.basename(uniqueDest(dir, p.basename(src), isDir: isDir));
-        if (_exists(p.join(dir, keepName))) {
-          keepName = p.basename(uniqueDest(dir, keepName, isDir: isDir));
-        }
-        if (utf8Bytes(keepName) > maxNameBytes) {
-          job.onNameTooLong?.call();
+        // Keep both: save under a free name, unless that name is over the byte limit.
+        final keepName = p.basename(uniqueDest(dir, p.basename(src), isDir: isDir));
+        final autosaveFile = utf8Bytes(keepName) <= maxNameBytes;
+        if (!autosaveFile) {
+          await job.onNameTooLong?.call();
           result.skipped++;
           continue;
         }

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import 'package:video_player_app/core/widgets.dart' show notifyNameTooLong, promptRename;
+import 'package:video_player_app/core/widgets.dart' show notifyNameTooLong;
 import 'package:video_player_app/library/file_transfer.dart';
 import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/main.dart' show library;
@@ -35,14 +35,13 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
     );
   }
 
-  job.onNameTooLong = () {
+  job.onNameTooLong = () async {
     if (!context.mounted) return;
-    notifyNameTooLong(context);
+    await notifyNameTooLong(context);
   };
 
   // One dialog at a time: close the progress dialog, ask about the conflict,
-  // then bring the progress dialog back. "Rename to keep both file" reuses the
-  // rename prompt, so the same name rules and the 255 byte limit apply.
+  // then bring the progress dialog back.
   job.onConflict = (srcPath, destDir, isDir) async {
     final name = p.basename(srcPath);
     final reopen = !job.hidden.value;
@@ -53,26 +52,9 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
     }
     var choice = const ConflictChoice(ConflictAction.cancel);
     while (context.mounted) {
-      choice = await askConflictDialog(context, name, dir: destDir, isDir: isDir);
-      if (choice.action == ConflictAction.cancel) {
-        if (!context.mounted || await confirmCancelProcess(context, job.cut)) break;
-        continue;
-      }
-      if (choice.action != ConflictAction.keepBoth) break;
-      if (!context.mounted) {
-        choice = const ConflictChoice(ConflictAction.cancel);
-        break;
-      }
-      final newName = await promptRename(
-        context,
-        p.join(destDir, name),
-        isDir: isDir,
-        suggested: p.basename(uniqueDest(destDir, name, isDir: isDir)),
-      );
-      if (newName != null) {
-        choice = ConflictChoice(ConflictAction.keepBoth, applyToAll: choice.applyToAll, newName: newName);
-        break;
-      }
+      choice = await askConflictDialog(context, name);
+      if (choice.action != ConflictAction.cancel) break;
+      if (!context.mounted || await confirmCancelProcess(context, job.cut)) break;
     }
     if (reopen && context.mounted) {
       await Future<void>.delayed(_dialogSwap);
@@ -145,56 +127,56 @@ Future<bool> confirmCancelProcess(BuildContext context, bool cut) async {
   return yes ?? false;
 }
 
-Future<ConflictChoice> askConflictDialog(BuildContext context, String name, {String? dir, bool isDir = false}) async {
-  // Keep both adds " (1)" to the name; when that no longer fits in 255 bytes the option is disabled.
-  final keepBothFits = dir == null || utf8Bytes(p.basename(uniqueDest(dir, name, isDir: isDir))) <= maxNameBytes;
+Future<ConflictChoice> askConflictDialog(BuildContext context, String name) async {
   var action = ConflictAction.replace;
   var applyAll = false;
+  final scroll = ScrollController();
   final res = await showDialog<ConflictChoice>(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
         title: const Text('File already exists'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            RadioListTile<ConflictAction>(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Copy and replace'),
-              value: ConflictAction.replace,
-              groupValue: action,
-              onChanged: (v) => setLocal(() => action = v!),
+        // Title and buttons stay put; the choices scroll when the screen is short.
+        content: Scrollbar(
+          controller: scroll,
+          thumbVisibility: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: SingleChildScrollView(
+              controller: scroll,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  for (final (value, label, hint) in const [
+                    (ConflictAction.replace, 'Copy and replace', null),
+                    (ConflictAction.skip, 'Skip this file', null),
+                    (ConflictAction.keepBoth, 'Rename to keep both file', 'Saves automatically, e.g. name (1).mp4'),
+                  ])
+                    RadioListTile<ConflictAction>(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(label),
+                      subtitle: hint == null ? null : Text(hint),
+                      value: value,
+                      groupValue: action,
+                      onChanged: (v) => setLocal(() => action = v!),
+                    ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('Apply to subsequent conflicts'),
+                    value: applyAll,
+                    onChanged: (v) => setLocal(() => applyAll = v ?? false),
+                  ),
+                ],
+              ),
             ),
-            RadioListTile<ConflictAction>(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Skip this file'),
-              value: ConflictAction.skip,
-              groupValue: action,
-              onChanged: (v) => setLocal(() => action = v!),
-            ),
-            RadioListTile<ConflictAction>(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Rename to keep both file'),
-              subtitle: Text(keepBothFits ? 'Opens rename, e.g. name (1).mp4' : 'File name is too long to keep both'),
-              value: ConflictAction.keepBoth,
-              groupValue: action,
-              onChanged: keepBothFits ? (v) => setLocal(() => action = v!) : null,
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Apply to subsequent conflicts'),
-              value: applyAll,
-              onChanged: (v) => setLocal(() => applyAll = v ?? false),
-            ),
-          ],
+          ),
         ),
         actions: [
           TextButton(

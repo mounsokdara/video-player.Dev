@@ -749,13 +749,29 @@ Future<bool> confirm(BuildContext context, String title, String body) async {
 
 /// The one place that tells the user a file name is too long.
 /// With a [fieldError] (a text field on screen) the message is shown under that field;
-/// without one it is shown as a snackbar.
-void notifyNameTooLong(BuildContext context, {ValueNotifier<String?>? fieldError}) {
+/// without one it is shown in a bottom sheet, and the future completes when the sheet closes.
+Future<void> notifyNameTooLong(BuildContext context, {ValueNotifier<String?>? fieldError}) async {
   if (fieldError != null) {
     fieldError.value = nameTooLongMessage;
     return;
   }
-  SlideSnackBar.show(context, message: nameTooLongMessage, behavior: SnackBarBehavior.floating);
+  await showAppSheet<void>(
+    context: context,
+    children: (ctx) => [
+      const Padding(
+        padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
+        child: Text('File not saved', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+      ),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: Text(nameTooLongMessage),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        child: FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+      ),
+    ],
+  );
 }
 
 /// Rejects any edit that would push the text over [maxBytes] UTF-8 bytes and calls [onTooLong].
@@ -845,10 +861,10 @@ Future<String?> promptText(BuildContext context, String title, String initial, {
   }
 }
 
-Future<String?> promptRename(BuildContext context, String path, {bool isDir = false, String? suggested}) async {
+Future<String?> promptRename(BuildContext context, String path, {bool isDir = false}) async {
   final current = pth.basename(path);
   final dir = pth.dirname(path);
-  var initial = suggested ?? current;
+  var initial = current;
   String? error;
   while (true) {
     final input = await promptText(context, 'Rename', initial, error: error, maxBytes: maxNameBytes);
@@ -859,7 +875,7 @@ Future<String?> promptRename(BuildContext context, String path, {bool isDir = fa
     if (error == null) {
       final target = pth.join(dir, name);
       if (File(target).existsSync() || Directory(target).existsSync()) {
-        final choice = await askConflictDialog(context, name, dir: dir, isDir: isDir);
+        final choice = await askConflictDialog(context, name);
         if (!context.mounted) return null;
         switch (choice.action) {
           case ConflictAction.cancel:
@@ -877,10 +893,11 @@ Future<String?> promptRename(BuildContext context, String path, {bool isDir = fa
             }
             return name;
           case ConflictAction.keepBoth:
-            // Same rename prompt again, with a free name suggested.
-            initial = pth.basename(uniqueDest(dir, name, isDir: isDir));
-            error = null;
-            continue;
+            final keepName = pth.basename(uniqueDest(dir, name, isDir: isDir));
+            final autosaveFile = utf8Bytes(keepName) <= maxNameBytes;
+            if (autosaveFile) return keepName;
+            await notifyNameTooLong(context);
+            return null;
         }
       }
     }
