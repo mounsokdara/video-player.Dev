@@ -1,6 +1,7 @@
 ## v1.0.7
 
 ## Improvement
+- The mini player and the Changelog page show a skeleton placeholder while loading, instead of a spinner
 - Live Caption asks before it downloads anything: the speech engine is native code from github.com that F-Droid does not build or review, and the Whisper models come from huggingface.co
 - The Network description lists every host the app can contact (api.github.com, github.com, release-assets.githubusercontent.com, huggingface.co, us.aws.cdn.hf.co)
 - The version tag points at the commit that was released

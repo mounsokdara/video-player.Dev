@@ -18,6 +18,7 @@ import 'package:volume_controller/volume_controller.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:video_player_app/native/android_bridge.dart';
+import 'package:video_player_app/core/skeleton.dart';
 import 'package:video_player_app/core/crash.dart';
 import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/core/developer_log.dart';
@@ -1120,7 +1121,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       if (c != null && c.video != null) {
         inner = _video(c, Size(math.max(size.width, 1.0), math.max(size.height, 1.0)), mini: true);
       } else {
-        inner = const Center(child: CircularProgressIndicator());
+        inner = const VideoSkeleton();
       }
     } catch (_) {
       inner = const SizedBox.shrink();
@@ -1419,6 +1420,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
           return _video(c, Size(w, h));
         }
       } catch (_) {}
+      // While the card is still growing out of the mini player, keep its skeleton.
+      final dock = widget.dock;
+      if (dock != null && dock.open.value < 1) return const VideoSkeleton();
       return const Center(child: CircularProgressIndicator());
     }
 

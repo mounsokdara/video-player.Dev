@@ -6,6 +6,7 @@ import 'package:video_player_app/about/release_notes.dart';
 import 'package:video_player_app/core/insets.dart';
 import 'package:video_player_app/core/links.dart';
 import 'package:video_player_app/core/markdown_view.dart';
+import 'package:video_player_app/core/skeleton.dart';
 
 class ChangelogPage extends StatefulWidget {
   const ChangelogPage({super.key});
@@ -66,7 +67,15 @@ class _ChangelogPageState extends State<ChangelogPage> {
               ],
             ),
             if (_loading && feed == null)
-              const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
+              SliverList.builder(
+                itemCount: 3,
+                itemBuilder: (_, _) => Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 8), child: CardSkeleton()),
+                  ),
+                ),
+              )
             else ...[
               if (feed != null && (feed.error != null || feed.fromCache))
                 SliverToBoxAdapter(

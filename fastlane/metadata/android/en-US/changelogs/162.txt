@@ -1,0 +1,11 @@
+• "File already exists" dialog: replace, skip or keep both
+• File names are limited to 255 bytes
+• Skeleton loading in the mini player and Changelog
+• Import AI models from a folder or files
+• Set default, rename, export and delete models
+• Clickable links and formatted changelog
+• PiP has previous, play/pause and next
+• Live Caption asks before downloading
+• One window for videos from other apps
+• Mini player can reverse mid-animation
+• Unsupported files show a short message
