@@ -116,7 +116,7 @@ class DownloadActivity : ClassicActivity() {
                     "This model is taking around ${mb(item)} and it may take a few minutes to download, depending on your internet speed."
             )
             .setPositiveButton("Download") { _, _ -> ModelStore.download(this, item.id) }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton("No", null)
             .show()
     }
 }
