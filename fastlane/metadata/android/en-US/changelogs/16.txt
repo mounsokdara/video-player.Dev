@@ -1,6 +1,10 @@
-• Live Caption asks before downloading the speech engine (native code) or a model
-• Network text lists every host Live Caption can contact
-• Unsupported files (AVI, FLV) show a short message, no crash report
-• A second video from another app replaces the first one
-• Status bar icons are readable in light mode on About and Equalizer
-• The version tag now points at the released commit
+• Live Caption asks before downloading the speech engine or a model
+• Clickable links and formatted changelog and licenses
+• PiP has previous, play/pause and next buttons
+• Videos from other apps use one window and replace the last one
+• AI model needed tile opens Download
+• Mini player can reverse mid-animation
+• AVI and FLV show a short message, no crash report
+• Same screen no longer opens twice
+• Narrow mini title bar keeps title and buttons
+• Readable status bar icons

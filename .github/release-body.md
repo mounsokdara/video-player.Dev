@@ -4,14 +4,23 @@
 - Live Caption asks before it downloads anything: the speech engine is native code from github.com that F-Droid does not build or review, and the Whisper models come from huggingface.co
 - The Network description lists every host the app can contact (api.github.com, github.com, release-assets.githubusercontent.com, huggingface.co, us.aws.cdn.hf.co)
 - The version tag points at the commit that was released
+- Links in the changelog and open source licenses are clickable
+- Changelog and open source licenses show formatted Markdown
+- Picture-in-picture shows only the video and captions, with previous, play/pause and next buttons
+- Videos opened from another app share the app window instead of opening a second one
 
 ## New since the last build
 - The mini player can be opened or closed while its animation is still running
 - Live Caption model list (name, download link, description) is kept in app data, list.json import is removed
 - Simpler model download confirmation
 - Open source licenses shows the app license and everything it uses, all readable in the app
+- The speech engine is asked for first when you download a model without it, with its size shown
+- The AI model needed tile in Live Caption opens the Download screen
 
 ## Fixed
 - AVI and FLV files showed a crash report, now a short unsupported format message and the file is not marked deleted
 - Opening a second video from another app kept playing the first one, now it replaces it
 - Status bar icons were white on white in light mode on About and Equalizer
+- The same screen no longer opens twice
+- A narrow mini title bar keeps the title, folder and buttons
+- A model can't be started while the speech engine is still downloading
