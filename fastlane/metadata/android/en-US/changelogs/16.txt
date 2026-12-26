@@ -1,10 +1,10 @@
-• Live Caption asks before downloading the speech engine or a model
-• Clickable links, formatted changelog and licenses
-• PiP has previous, play/pause and next buttons
-• Videos from other apps use one window and replace the last one
-• AI model needed tile opens Download
+• Import AI models from a folder or files
+• Duplicate model: replace or rename
+• Set default, rename, details, export and delete your models
+• Clickable links and formatted changelog
+• PiP has previous, play/pause and next
+• Live Caption asks before downloading
+• One window for videos from other apps
 • Mini player can reverse mid-animation
-• AVI and FLV show a short message, no crash report
-• Same screen no longer opens twice
-• Narrow mini title bar keeps title and buttons
-• Readable status bar icons
+• Unsupported files show a short message
+• Fixes for duplicate screens, mini title bar and status bar icons

@@ -76,6 +76,20 @@ abstract class ClassicActivity : Activity() {
         return Row(root, t, s, extra)
     }
 
+    protected fun addHeader(text: String) {
+        list.addView(TextView(this).apply {
+            this.text = text
+            textSize = 15f
+            setTextColor(Color.parseColor("#90CAF9"))
+            setPadding((14 * dp).toInt(), (18 * dp).toInt(), (14 * dp).toInt(), (6 * dp).toInt())
+        })
+    }
+
+    protected fun rebuild() {
+        list.removeAllViews()
+        build()
+    }
+
     protected fun chevron(): TextView = TextView(this).apply {
         text = "\u203A"
         textSize = 32f

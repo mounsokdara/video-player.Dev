@@ -1,93 +1,115 @@
 package com.mounsokdara.video_player.accessibility.livecaption.aimodeltranscribe.importmodel
 
-import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
-import android.graphics.Color
-import android.view.Gravity
-import android.view.ViewGroup
 import com.mounsokdara.video_player.accessibility.livecaption.ModelStore
+import com.mounsokdara.video_player.accessibility.livecaption.aimodeltranscribe.ClassicActivity
+import com.mounsokdara.video_player.accessibility.livecaption.aimodeltranscribe.ModelActions
 
 /**
  * Import custom Whisper AI model files into the app private
  * data directory (files/livecaption/). No external storage permission required.
  */
-class ImportActivity : Activity() {
-    private val reqModel = 4101
-    private lateinit var modelIdInput: EditText
-    private lateinit var status: TextView
-    private val dp: Float get() = resources.displayMetrics.density
+class ImportActivity : ClassicActivity() {
+    private val reqFiles = 4101
+    private val reqFolder = 4102
+    private val actions = ModelActions(this) { rebuild() }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        title = "Import AI model"
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((16 * dp).toInt(), (16 * dp).toInt(), (16 * dp).toInt(), (16 * dp).toInt())
-            setBackgroundColor(Color.BLACK)
+    override val screenTitle: String get() = "Import AI model"
+
+    override fun build() {
+        addRow("Import from folder", "Finds every Whisper model in the folder and its subfolders", chevron()) {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), reqFolder)
         }
-        fun label(text: String, size: Float = 15f, color: Int = Color.parseColor("#B0B0B0")) =
-            TextView(this).apply {
-                this.text = text
-                textSize = size
-                setTextColor(color)
-                setPadding(0, (8 * dp).toInt(), 0, (4 * dp).toInt())
-            }
-        fun button(text: String, onClick: () -> Unit) =
-            TextView(this).apply {
-                this.text = text
-                textSize = 18f
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.parseColor("#1E88E5"))
-                gravity = Gravity.CENTER
-                setPadding((12 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt())
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onClick() }
-            }
-
-        root.addView(label("Model id (folder name under app data)", 16f, Color.WHITE))
-        modelIdInput = EditText(this).apply {
-            setText("custom")
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#888888"))
-            setBackgroundColor(Color.parseColor("#222222"))
-            setPadding((10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt())
-        }
-        root.addView(modelIdInput, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        root.addView(label(
-            "Select the model files: encoder (*.onnx), decoder (*.onnx), and tokens.txt. " +
-                "They are copied into the app private folder files/livecaption/models/<id>/."
-        ))
-        root.addView(button("Choose model files") {
-            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        addRow("Import files", "Select the encoder (.onnx), decoder (.onnx) and tokens.txt", chevron()) {
+            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
-            startActivityForResult(i, reqModel)
-        })
-
-        status = label("Installed models in app data:\n" + installedSummary(), 15f, Color.parseColor("#90CAF9"))
-        root.addView(status)
-
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(root)
-        })
+            startActivityForResult(pick, reqFiles)
+        }
+        addHeader("Imported models")
+        val imported = ModelStore.installedModels(this).filter { ModelStore.isImported(this, it.id) }
+        actions.addRows(imported) { title, sub, onClick -> addRow(title, sub, chevron(), onClick) }
     }
 
-    private fun installedSummary(): String {
-        val ids = ModelStore.scanInstalledIds(this)
-        return if (ids.isEmpty()) "(none detected yet)" else ids.joinToString("\n") { "• $it" }
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        actions.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data == null) return
+        when (requestCode) {
+            reqFolder -> {
+                val tree = data.data ?: return
+                scan { scanFolder(tree, DocumentsContract.getTreeDocumentId(tree), 0) }
+            }
+            reqFiles -> {
+                val clip = data.clipData
+                val uris = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+                scan { ModelStore.findModels("custom", uris.map { ModelStore.Source(displayName(it), it) }) }
+            }
+        }
+    }
+
+    private fun scan(find: () -> List<ModelStore.Found>) {
+        var found = emptyList<ModelStore.Found>()
+        actions.runBusy("Looking for models", { found = find() }) {
+            if (found.isEmpty()) actions.toast("No complete model found. It needs an encoder, a decoder and tokens.txt")
+            else importNext(found, 0)
+        }
+    }
+
+    private fun scanFolder(tree: Uri, documentId: String, depth: Int): List<ModelStore.Found> {
+        val files = ArrayList<ModelStore.Source>()
+        val folders = ArrayList<String>()
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId), columns, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) folders.add(id)
+                else files.add(ModelStore.Source(c.getString(1), DocumentsContract.buildDocumentUriUsingTree(tree, id)))
+            }
+        }
+        val name = displayName(DocumentsContract.buildDocumentUriUsingTree(tree, documentId))
+        val found = ModelStore.findModels(name, files)
+        return if (depth >= 3) found else found + folders.flatMap { scanFolder(tree, it, depth + 1) }
+    }
+
+    /** One model at a time, so each duplicate gets its own question. */
+    private fun importNext(found: List<ModelStore.Found>, index: Int) {
+        val model = found.getOrNull(index) ?: return
+        val next = { importNext(found, index + 1) }
+        if (ModelStore.state(model.id).downloading) {
+            actions.toast("${model.id} is downloading, skipped")
+            next()
+        } else if (!ModelStore.exists(this, model.id)) {
+            copy(model, model.id, next)
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle("\"${model.id}\" already exists")
+                .setMessage("Replace the installed model, or keep both by renaming the new one?")
+                .setCancelable(false)
+                .setPositiveButton("Replace") { _, _ -> copy(model, model.id, next) }
+                .setNeutralButton("Rename") { _, _ ->
+                    actions.askName("New name", ModelStore.freeId(this, model.id), next) { copy(model, it, next) }
+                }
+                .setNegativeButton("Skip") { _, _ -> next() }
+                .show()
+        }
+    }
+
+    private fun copy(model: ModelStore.Found, id: String, next: () -> Unit) {
+        actions.runBusy("Importing $id", { ModelStore.importModel(this, id, model.files) }) {
+            actions.toast("Imported $id")
+            next()
+        }
     }
 
     private fun displayName(uri: Uri): String {
@@ -98,36 +120,5 @@ class ImportActivity : Activity() {
             }
         }
         return uri.lastPathSegment ?: "file"
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data == null) return
-        try {
-            when (requestCode) {
-                reqModel -> {
-                    val sources = ArrayList<Pair<String, java.io.InputStream>>()
-                    val clip = data.clipData
-                    if (clip != null) {
-                        for (i in 0 until clip.itemCount) {
-                            val u = clip.getItemAt(i).uri
-                            val name = displayName(u)
-                            val stream = contentResolver.openInputStream(u) ?: continue
-                            sources.add(name to stream)
-                        }
-                    } else {
-                        val u = data.data ?: return
-                        val stream = contentResolver.openInputStream(u) ?: return
-                        sources.add(displayName(u) to stream)
-                    }
-                    val msg = ModelStore.importModelFiles(this, modelIdInput.text.toString(), sources)
-                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                    status.text = "Installed models in app data:\n" + installedSummary()
-                }
-            }
-        } catch (e: Exception) {
-            Toast.makeText(this, e.message ?: "Import failed", Toast.LENGTH_LONG).show()
-        }
     }
 }

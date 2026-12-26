@@ -1,6 +1,7 @@
 package com.mounsokdara.video_player.accessibility.livecaption
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -107,6 +108,7 @@ object ModelStore {
         }
     }
 
+    @Synchronized
     private fun register(c: Context, id: String) {
         val json = catalogJson(c)
         val models = json.getJSONArray("models")
@@ -143,7 +145,7 @@ object ModelStore {
         val dir = file(c, "models")
         if (!dir.isDirectory) return emptyList()
         return dir.listFiles()
-            ?.filter { it.isDirectory && modelFilesPresent(it) }
+            ?.filter { it.isDirectory && !it.name.startsWith(".") && modelFilesPresent(it) }
             ?.map { it.name }
             ?.sorted()
             ?: emptyList()
@@ -159,32 +161,117 @@ object ModelStore {
     fun installedModels(c: Context): List<Item> =
         allModels(c).filter { isReady(c, it.id) }
 
-    fun importModelFiles(c: Context, modelId: String, sources: List<Pair<String, java.io.InputStream>>): String {
-        val id = modelId.trim().ifEmpty { "custom" }.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val destDir = modelDir(c, id)
-        destDir.mkdirs()
-        var copied = 0
-        for ((name, input) in sources) {
-            val lower = name.lowercase()
-            val targetName = when {
-                "encoder" in lower && lower.endsWith(".onnx") ->
-                    if ("int8" in lower) "encoder.int8.onnx" else "encoder.onnx"
-                "decoder" in lower && lower.endsWith(".onnx") ->
-                    if ("int8" in lower) "decoder.int8.onnx" else "decoder.onnx"
-                lower.endsWith("tokens.txt") || lower.endsWith("/tokens.txt") -> "tokens.txt"
-                else -> name.substringAfterLast('/').substringAfterLast(':')
+    /** One model found in a picked folder or file list: target file name to source. */
+    class Found(val id: String, val files: Map<String, Uri>)
+
+    class Source(val name: String, val uri: Uri)
+
+    fun cleanId(name: String): String {
+        val id = name.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return if (id.isEmpty() || id.startsWith(".") || id == RUNTIME) "model-$id".trimEnd('-', '.') else id
+    }
+
+    /** Groups the files of one folder into complete models, by the name in front of encoder/decoder/tokens. */
+    fun findModels(folder: String, files: List<Source>): List<Found> {
+        val groups = LinkedHashMap<String, HashMap<String, Uri>>()
+        for (f in files) {
+            val lower = f.name.lowercase()
+            val part = when {
+                lower.endsWith("tokens.txt") -> "tokens"
+                !lower.endsWith(".onnx") -> continue
+                "encoder" in lower -> "encoder"
+                "decoder" in lower -> "decoder"
+                else -> continue
             }
-            val out = File(destDir, targetName)
-            input.use { inp -> out.outputStream().use { inp.copyTo(it) } }
-            copied++
+            val target = when {
+                part == "tokens" -> "tokens.txt"
+                "int8" in lower -> "$part.int8.onnx"
+                else -> "$part.onnx"
+            }
+            val prefix = f.name.substring(0, lower.indexOf(part)).trimEnd('-', '_', '.', ' ')
+            groups.getOrPut(prefix) { HashMap() }[target] = f.uri
         }
-        if (!modelFilesPresent(destDir)) {
-            return "Imported $copied file(s) into $id, but encoder/decoder/tokens are still incomplete."
+        val sharedTokens = groups[""]?.get("tokens.txt")
+        return groups.mapNotNull { (prefix, parts) ->
+            if (sharedTokens != null) parts.getOrPut("tokens.txt") { sharedTokens }
+            for (part in listOf("encoder", "decoder")) {
+                if ("$part.int8.onnx" in parts) parts.remove("$part.onnx")
+                else if ("$part.onnx" !in parts) return@mapNotNull null
+            }
+            if ("tokens.txt" !in parts) return@mapNotNull null
+            // Large models keep their weights beside the .onnx file, under the original name.
+            for (f in files) {
+                val lower = f.name.lowercase()
+                if ((lower.endsWith(".weights") || lower.endsWith(".data")) && f.name.startsWith(prefix)) parts[f.name] = f.uri
+            }
+            Found(cleanId(prefix.ifEmpty { folder }), parts)
+        }
+    }
+
+    fun exists(c: Context, id: String): Boolean =
+        !modelDir(c, id).list().isNullOrEmpty() || (isListed(c, id) && isImported(c, id))
+
+    fun freeId(c: Context, id: String): String =
+        generateSequence(2) { it + 1 }.map { "$id-$it" }.first { !exists(c, it) }
+
+    /** Copies into a temporary folder first, so a failed copy never breaks an installed model. */
+    fun importModel(c: Context, id: String, files: Map<String, Uri>) {
+        val temp = file(c, "models/.import")
+        temp.deleteRecursively()
+        temp.mkdirs()
+        try {
+            for ((name, uri) in files) {
+                val input = c.contentResolver.openInputStream(uri) ?: throw IOException("Could not read $name")
+                input.use { inp -> File(temp, name).outputStream().use { inp.copyTo(it) } }
+            }
+            val dest = modelDir(c, id)
+            val old = file(c, "models/.old")
+            old.deleteRecursively()
+            if (dest.exists() && !dest.renameTo(old)) throw IOException("Could not replace $id")
+            if (!temp.renameTo(dest)) {
+                old.renameTo(dest)
+                throw IOException("Could not save $id")
+            }
+            old.deleteRecursively()
+        } finally {
+            temp.deleteRecursively()
         }
         register(c, id)
         publish(id, State(false, 1000, null))
-        return "Imported model \"$id\" ($copied file(s))."
     }
+
+    private fun entries(c: Context): List<JSONObject> {
+        val models = catalogJson(c).getJSONArray("models")
+        return (0 until models.length()).map { models.getJSONObject(it) }
+    }
+
+    private fun isListed(c: Context, id: String) = entries(c).any { it.getString("id") == id }
+
+    /** Imported models can be renamed, the built-in ones keep their catalog entry. */
+    fun isImported(c: Context, id: String): Boolean =
+        entries(c).firstOrNull { it.getString("id") == id }?.optBoolean("imported") ?: true
+
+    @Synchronized
+    private fun unregister(c: Context, id: String) {
+        val json = catalogJson(c)
+        val models = json.getJSONArray("models")
+        for (i in models.length() - 1 downTo 0) {
+            val m = models.getJSONObject(i)
+            if (m.getString("id") == id && m.optBoolean("imported")) models.remove(i)
+        }
+        save(c, json)
+    }
+
+    fun rename(c: Context, id: String, newId: String) {
+        if (!modelDir(c, id).renameTo(modelDir(c, newId))) throw IOException("Could not rename $id")
+        unregister(c, id)
+        register(c, newId)
+        states.remove(id)
+        if (LiveCaptionPrefs.model(c) == id) LiveCaptionPrefs.setModel(c, newId)
+    }
+
+    fun sizeOf(c: Context, id: String): Long =
+        modelDir(c, id).walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     fun state(id: String): State = states[id] ?: State(false, 0, null)
 
@@ -251,15 +338,19 @@ object ModelStore {
     fun delete(ctx: Context, id: String) {
         val app = ctx.applicationContext
         cancel(id)
+        if (id != RUNTIME) {
+            modelDir(app, id).deleteRecursively()
+            unregister(app, id)
+            publish(id, State(false, 0, null))
+            return
+        }
         for (f in item(app, id).files) {
             file(app, f.rel).delete()
             File(file(app, f.rel).path + ".part").delete()
         }
-        if (id == RUNTIME) {
-            val a = file(app, "runtime-${abi()}/sherpa-onnx-android.tar.bz2")
-            a.delete()
-            File(a.path + ".part").delete()
-        }
+        val a = file(app, "runtime-${abi()}/sherpa-onnx-android.tar.bz2")
+        a.delete()
+        File(a.path + ".part").delete()
         publish(id, State(false, 0, null))
     }
 

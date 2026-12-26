@@ -18,7 +18,7 @@ class DownloadActivity : ClassicActivity() {
     private val listener = Runnable { refresh() }
 
     override fun build() {
-        for (item in ModelStore.items(this)) {
+        for (item in ModelStore.items(this).filter { it.id == ModelStore.RUNTIME || it.files.isNotEmpty() }) {
             val icon = ImageView(this)
             val row = addRow(item.title, item.note, icon) { onTap(item) }
             val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {

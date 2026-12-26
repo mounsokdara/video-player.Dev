@@ -17,7 +17,15 @@
 - The speech engine is asked for first when you download a model without it, with its size shown
 - The AI model needed tile in Live Caption opens the Download screen
 
+## AI models
+- Import a whole folder, every model inside it is found
+- Importing a model that already exists asks to replace or rename it
+- My models and Imported models lists, tap one to set as default, rename, see details, export or delete
+
 ## Fixed
+- Deleting an imported model now removes its files
+- Default model showed Whisper Base for imported models
+- Importing large files no longer freezes the screen
 - AVI and FLV files showed a crash report, now a short unsupported format message and the file is not marked deleted
 - Opening a second video from another app kept playing the first one, now it replaces it
 - Status bar icons were white on white in light mode on About and Equalizer
