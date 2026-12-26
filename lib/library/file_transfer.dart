@@ -60,8 +60,8 @@ class PasteJob {
   bool keepAwake = false;
   /// Asks the user what to do when the destination already exists.
   Future<ConflictChoice> Function(String srcPath, String dir, bool isDir)? onConflict;
-  /// Called when a keep-both name would not fit in 255 bytes.
-  Future<void> Function()? onNameTooLong;
+  /// Called when a file is skipped because its keep-both name would not fit in 255 bytes.
+  VoidCallback? onNameTooLong;
   /// Choice the user made with "Apply to subsequent conflicts".
   ConflictChoice? sticky;
   void cancel() => _cancelled = true;
@@ -94,6 +94,12 @@ Future<int> _sizeOf(String path) async {
   } catch (_) {
     return 0;
   }
+}
+
+/// The name keep-both saves under, or null when it would be over the byte limit.
+String? keepBothName(String dir, String name, {required bool isDir}) {
+  final keepName = p.basename(uniqueDest(dir, name, isDir: isDir));
+  return utf8Bytes(keepName) <= maxNameBytes ? keepName : null;
 }
 
 String uniqueDest(String dir, String name, {required bool isDir}) {
@@ -236,11 +242,10 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       if (choice.action == ConflictAction.replace) {
         removePartial(dest);
       } else {
-        // Keep both: save under a free name, unless that name is over the byte limit.
-        final keepName = p.basename(uniqueDest(dir, p.basename(src), isDir: isDir));
-        final autosaveFile = utf8Bytes(keepName) <= maxNameBytes;
-        if (!autosaveFile) {
-          await job.onNameTooLong?.call();
+        // Keep both: save under a free name. A name over the byte limit is skipped.
+        final keepName = keepBothName(dir, p.basename(src), isDir: isDir);
+        if (keepName == null) {
+          job.onNameTooLong?.call();
           result.skipped++;
           continue;
         }

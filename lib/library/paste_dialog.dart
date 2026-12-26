@@ -37,15 +37,15 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
     );
   }
 
-  job.onNameTooLong = () async {
-    if (!context.mounted) return;
-    await notifyNameTooLong(context);
+  job.onNameTooLong = () {
+    if (context.mounted) notifyNameTooLong(context);
   };
 
   // One dialog at a time: close the progress dialog, ask about the conflict,
   // then bring the progress dialog back.
   job.onConflict = (srcPath, destDir, isDir) async {
     final name = p.basename(srcPath);
+    final canKeepBoth = keepBothName(destDir, name, isDir: isDir) != null;
     final reopen = !job.hidden.value;
     if (reopen) {
       job.hidden.value = true;
@@ -54,7 +54,7 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
     }
     var choice = const ConflictChoice(ConflictAction.cancel);
     while (context.mounted) {
-      choice = await askConflictDialog(context, name);
+      choice = await askConflictDialog(context, name, canKeepBoth: canKeepBoth);
       if (choice.action != ConflictAction.cancel) break;
       if (!context.mounted || await confirmCancelProcess(context, job.cut)) break;
     }
@@ -129,8 +129,9 @@ Future<bool> confirmCancelProcess(BuildContext context, bool cut) async {
   return yes ?? false;
 }
 
-Future<ConflictChoice> askConflictDialog(BuildContext context, String name) async {
-  var action = ConflictAction.replace;
+Future<ConflictChoice> askConflictDialog(BuildContext context, String name, {required bool canKeepBoth}) async {
+  // A name too long to keep both starts on skip.
+  var action = canKeepBoth ? ConflictAction.replace : ConflictAction.skip;
   var applyAll = false;
   final scroll = ScrollController();
   final res = await showDialog<ConflictChoice>(
@@ -141,7 +142,9 @@ Future<ConflictChoice> askConflictDialog(BuildContext context, String name) asyn
         insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
         title: const Text('File already exists'),
         // Title and buttons stay put; the choices scroll when the screen is short.
-        content: Scrollbar(
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400, maxHeight: 360),
+          child: Scrollbar(
           controller: scroll,
           thumbVisibility: true,
           child: Material(
@@ -152,12 +155,16 @@ Future<ConflictChoice> askConflictDialog(BuildContext context, String name) asyn
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(name, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
-                  for (final (value, label, hint) in const [
+                  for (final (value, label, hint) in [
                     (ConflictAction.replace, 'Copy and replace', null),
                     (ConflictAction.skip, 'Skip this file', null),
-                    (ConflictAction.keepBoth, 'Rename to keep both file', 'Saves automatically, e.g. name (1).mp4'),
+                    (
+                      ConflictAction.keepBoth,
+                      'Rename to keep both file',
+                      canKeepBoth ? 'Saves automatically, e.g. name (1).mp4' : 'File name is too long to rename',
+                    ),
                   ])
                     RadioListTile<ConflictAction>(
                       contentPadding: EdgeInsets.zero,
@@ -166,7 +173,7 @@ Future<ConflictChoice> askConflictDialog(BuildContext context, String name) asyn
                       subtitle: hint == null ? null : Text(hint),
                       value: value,
                       groupValue: action,
-                      onChanged: (v) => setLocal(() => action = v!),
+                      onChanged: value == ConflictAction.keepBoth && !canKeepBoth ? null : (v) => setLocal(() => action = v!),
                     ),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -178,6 +185,7 @@ Future<ConflictChoice> askConflictDialog(BuildContext context, String name) asyn
                 ],
               ),
             ),
+          ),
           ),
         ),
         actions: [
