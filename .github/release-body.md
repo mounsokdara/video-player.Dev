@@ -25,7 +25,6 @@
 - Import a whole folder, every model inside it is found
 - Importing a model that already exists asks to replace or rename it, with Apply to subsequent conflicts
 - My models and Imported models lists, tap one to set as default, rename, see details, export or delete
-- Importing or pasting a model that already exists asks to replace or rename it, with Apply to subsequent conflicts
 
 ## Removed
 - Importing a list.json model list
