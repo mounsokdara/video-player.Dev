@@ -746,7 +746,21 @@ Future<bool> confirm(BuildContext context, String title, String body) async {
   return v ?? false;
 }
 
-Future<String?> promptText(BuildContext context, String title, String initial, {String? error}) async {
+/// Rejects any edit that would push the text over [maxBytes] UTF-8 bytes and calls [onTooLong].
+class _MaxBytesFormatter extends TextInputFormatter {
+  _MaxBytesFormatter(this.maxBytes, this.onTooLong);
+  final int maxBytes;
+  final VoidCallback onTooLong;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    if (utf8Bytes(newValue.text) <= maxBytes) return newValue;
+    onTooLong();
+    return oldValue;
+  }
+}
+
+Future<String?> promptText(BuildContext context, String title, String initial, {String? error, int? maxBytes}) async {
   final c = TextEditingController(text: initial);
   try {
     return await showModalBottomSheet<String>(
@@ -757,6 +771,14 @@ Future<String?> promptText(BuildContext context, String title, String initial, {
       builder: (ctx) {
         final insets = MediaQuery.viewInsetsOf(ctx);
         final pad = SystemBars.rawOf(context);
+        void submit() {
+          if (maxBytes != null && utf8Bytes(c.text) > maxBytes) {
+            SlideSnackBar.show(ctx, message: nameTooLongMessage, behavior: SnackBarBehavior.floating);
+            return;
+          }
+          Navigator.pop(ctx, c.text);
+        }
+
         return Padding(
           padding: EdgeInsets.fromLTRB(20, 4, 20, 16 + insets.bottom + pad.bottom),
           child: Column(
@@ -770,7 +792,14 @@ Future<String?> promptText(BuildContext context, String title, String initial, {
                 autofocus: true,
                 textInputAction: TextInputAction.done,
                 decoration: InputDecoration(border: const OutlineInputBorder(), errorText: error, errorMaxLines: 3),
-                onSubmitted: (v) => Navigator.pop(ctx, v),
+                inputFormatters: [
+                  if (maxBytes != null)
+                    _MaxBytesFormatter(
+                      maxBytes,
+                      () => SlideSnackBar.show(ctx, message: nameTooLongMessage, behavior: SnackBarBehavior.floating),
+                    ),
+                ],
+                onSubmitted: (_) => submit(),
               ),
               const SizedBox(height: 12),
               Row(
@@ -778,7 +807,7 @@ Future<String?> promptText(BuildContext context, String title, String initial, {
                 children: [
                   TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
                   const SizedBox(width: 8),
-                  FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+                  FilledButton(onPressed: submit, child: const Text('Save')),
                 ],
               ),
             ],
@@ -797,7 +826,7 @@ Future<String?> promptRename(BuildContext context, String path, {bool isDir = fa
   var initial = current;
   String? error;
   while (true) {
-    final input = await promptText(context, 'Rename', initial, error: error);
+    final input = await promptText(context, 'Rename', initial, error: error, maxBytes: maxNameBytes);
     if (input == null) return null;
     final name = input.trim();
     if (name == current) return null;

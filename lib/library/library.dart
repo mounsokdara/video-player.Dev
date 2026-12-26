@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -623,8 +624,15 @@ bool isAppDataPath(String path) {
 
 const invalidNameMessage = 'Invalid file formatting, double check your file name';
 
+/// Android allows at most 255 bytes in a file name (UTF-8), so it must be lower than 256.
+const maxNameBytes = 255;
+const nameTooLongMessage = 'Your file name is too long. It must be lower than 256 bytes long.';
+
+int utf8Bytes(String text) => utf8.encode(text).length;
+
 String? renameError(String name, String original, {bool isDir = false}) {
   if (name.isEmpty || name == '.' || name == '..') return invalidNameMessage;
+  if (utf8Bytes(name) > maxNameBytes) return nameTooLongMessage;
   if (name.contains('/') || name.contains(r'\') || name.contains('\u0000')) return invalidNameMessage;
   if (isDir) return null;
   final own = p.extension(original).toLowerCase();
