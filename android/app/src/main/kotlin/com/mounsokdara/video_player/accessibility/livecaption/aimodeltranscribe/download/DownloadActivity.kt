@@ -112,8 +112,8 @@ class DownloadActivity : ClassicActivity() {
         AlertDialog.Builder(this)
             .setTitle("Download Ai Model")
             .setMessage(
-                "Are you sure you want to download ${item.title} model?\n" +
-                    "This model is taking around ${mb(item)} and it may take a few minutes to download, depending on your internet speed."
+                "Are you sure you sure you want to download ${item.title} model?\n" +
+                    "This model is taking arround ${item.totalApprox / 1_000_000} MB and it may take few min to download, Depend on your internet speed."
             )
             .setPositiveButton("Download") { _, _ -> ModelStore.download(this, item.id) }
             .setNegativeButton("No", null)
