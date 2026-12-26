@@ -183,6 +183,9 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
     super.dispose();
   }
 
+  // Shrinks a label rather than breaking a word.
+  Widget _label(String text) => FittedBox(fit: BoxFit.scaleDown, child: Text(text, textAlign: TextAlign.center));
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -219,30 +222,50 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
           ],
         ),
       ),
-      actionsOverflowButtonSpacing: 4,
+      // One row with equal widths, so the buttons never stack on narrow screens.
+      actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, const _RootDecision(_RootChoice.cancel)),
-          child: const Text('Cancel'),
+        Row(
+          children: [
+            Expanded(
+              child: TextButton(
+                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                onPressed: () => Navigator.pop(context, const _RootDecision(_RootChoice.cancel)),
+                child: _label('Cancel'),
+              ),
+            ),
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: scheme.error,
+                  foregroundColor: scheme.onError,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                onPressed: ready ? () => Navigator.pop(context, _RootDecision(_RootChoice.proceed, onlyVideos: _onlyVideos)) : null,
+                child: _label(_know && _left > 0 ? 'Continue $_left' : 'Continue'),
+              ),
+            ),
+            if (widget.hasInternal)
+              Expanded(
+                child: TextButton(
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                  onPressed: () => Navigator.pop(context, _RootDecision(_RootChoice.skipInternal, onlyVideos: _onlyVideos)),
+                  child: _label('Skip del\ninternal'),
+                ),
+              ),
+            if (widget.hasMounted)
+              Expanded(
+                child: TextButton(
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                  // With internal storage also selected this still deletes it, so it needs the confirmation.
+                  onPressed: widget.hasInternal && !ready
+                      ? null
+                      : () => Navigator.pop(context, _RootDecision(_RootChoice.skipMounted, onlyVideos: _onlyVideos)),
+                  child: _label('Skip\nmounted'),
+                ),
+              ),
+          ],
         ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
-          onPressed: ready ? () => Navigator.pop(context, _RootDecision(_RootChoice.proceed, onlyVideos: _onlyVideos)) : null,
-          child: Text(_know && _left > 0 ? 'Continue $_left' : 'Continue'),
-        ),
-        if (widget.hasInternal)
-          TextButton(
-            onPressed: () => Navigator.pop(context, _RootDecision(_RootChoice.skipInternal, onlyVideos: _onlyVideos)),
-            child: const Text('Skip del internal'),
-          ),
-        if (widget.hasMounted)
-          TextButton(
-            // With internal storage also selected this still deletes it, so it needs the confirmation.
-            onPressed: widget.hasInternal && !ready
-                ? null
-                : () => Navigator.pop(context, _RootDecision(_RootChoice.skipMounted, onlyVideos: _onlyVideos)),
-            child: const Text('Skip mounted'),
-          ),
       ],
     );
   }
