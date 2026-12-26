@@ -22,7 +22,7 @@
 - Skeleton loading in the mini player and Changelog
 - Clickable links; Markdown in changelog and licenses
 - Clipboard clears after paste
-- Duplicates are named "name (1).ext"
+- Duplicates are named with a number inside the bracket 
 - File names limited to 255 bytes, with a counter in Rename
 - Network description lists every host
 - Version tag points at the released commit
