@@ -108,6 +108,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   Timer? _zoomHudTimer;
   Offset? _tapPos;
   bool _chromeHeld = false;
+  // True while a full page is open on top: the player must not hide controls or system bars then.
+  bool _covered = false;
   bool _uiBeforeTap = true;
   final _ripples = <RippleSpec>[];
   int _rippleSeq = 0;
@@ -398,7 +400,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   }
 
   void _applySystemUi() {
-    if (!_full) return;
+    if (!_full || _covered) return;
     SystemBars.alwaysHide = appSettings.alwaysHideNavBar;
     final sheetOpen = SystemBars.popupCount > 0;
     final hide = !sheetOpen && !_watch && (appSettings.alwaysHideNavBar || !showUi);
@@ -819,12 +821,40 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
 
   void _armHide() {
     hideTimer?.cancel();
-    if (locked || _chromeHeld || _scrub != null) return;
+    if (locked || _covered || _chromeHeld || _scrub != null) return;
     hideTimer = Timer(const Duration(seconds: 4), () {
       if (mounted && _full && (vc?.value.isPlaying ?? false) && !locked && !_chromeHeld && _scrub == null) {
         _setUi(false);
       }
     });
+  }
+
+  Future<void> _openOverPlayer(Widget page) async {
+    _covered = true;
+    hideTimer?.cancel();
+    // Otherwise the system UI callback hides the navigation bar again on the new page.
+    SystemBars.alwaysHide = false;
+    try {
+      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+    } finally {
+      _covered = false;
+      if (mounted) {
+        setState(() => showUi = !locked);
+        _applySystemUi();
+        _armHide();
+      }
+    }
+  }
+
+  Future<void> _openEqualizer() async {
+    try {
+      await CrashLog.breadcrumb('Open equalizer');
+      if (!mounted) return;
+      await _openOverPlayer(const EqualizerPage());
+      await _applyEq();
+    } catch (e, s) {
+      CrashLog.record('EQ', '$e', s);
+    }
   }
 
   void _holdChrome(bool on) {
@@ -1962,11 +1992,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
               CrashLog.record('EQ', '$e', s);
             }
           },
-          onLongPress: () async {
-            CrashLog.breadcrumb('Open equalizer');
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => const EqualizerPage()));
-            await _applyEq();
-          },
+          onLongPress: _openEqualizer,
           icon: Icon(Icons.equalizer, color: appSettings.eqEnabled ? Colors.white : Colors.white54),
         );
       case 'playlist':
@@ -2317,15 +2343,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       case 'ab':
         _cycleAb();
       case 'eq':
-        try {
-          await CrashLog.breadcrumb('Open equalizer');
-          if (mounted) {
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => const EqualizerPage()));
-            await _applyEq();
-          }
-        } catch (e, s) {
-          CrashLog.record('EQ', '$e', s);
-        }
+        await _openEqualizer();
       case 'volume':
         await _volumeSheet();
       case 'caption':
@@ -2384,10 +2402,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
         unawaited(_seekBy(appSettings.seekStepSeconds));
       case 'quickbar':
         if (mounted) {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => QuickActionsEditor(onChanged: () { if (mounted) setState(() {}); })),
-          );
+          await _openOverPlayer(QuickActionsEditor(onChanged: () { if (mounted) setState(() {}); }));
         }
       case 'share':
         await AndroidBridge.sharePaths([item.path]);
@@ -2502,12 +2517,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       onAction: _runAction,
       onOrganize: () async {
         if (!mounted) return;
-        await Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => QuickActionsEditor(onChanged: () {
+        await _openOverPlayer(QuickActionsEditor(onChanged: () {
             if (mounted) setState(() {});
-          })),
-        );
+          }));
       },
     );
     if (mounted) _applySystemUi();
