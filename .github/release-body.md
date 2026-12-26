@@ -2,7 +2,7 @@
 
 ## New
 - Warning before deleting a whole storage. Continue unlocks 5 seconds after ticking "I know what im doing"; video files only is the default
-- "Skip mounted" leaves mounted storage out (tick needed if internal is also selected)
+- "Skip mounted" leaves internal and mounted storage out, and deletes the other selected items
 - "File already exists" dialog: replace, skip or keep both, with apply to all conflicts
 - Confirmation before cancelling a copy or move
 - Licenses include the app and native libraries

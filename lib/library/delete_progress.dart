@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
 import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/library/library.dart';
@@ -66,26 +67,11 @@ class _DeleteDialog extends StatelessWidget {
   }
 }
 
-const _internalLabel = 'Internal storage';
-
-String _trimSlash(String path) => path.length > 1 && path.endsWith('/') ? path.substring(0, path.length - 1) : path;
-
-/// The kind of storage when [path] is the root of one (internal storage, SD card, USB drive or other mounted
-/// storage). Null for every other path.
-String? rootStorageType(String path) {
-  final clean = _trimSlash(path);
-  if (clean == '/sdcard' || clean == '/storage/self/primary' || RegExp(r'^/storage/emulated/\d+$').hasMatch(clean)) {
-    return _internalLabel;
-  }
+/// The system's name for the storage when [path] is the root of one, null for every other path.
+/// Internal storage, SD cards and USB drives are all treated the same.
+String? rootStorageName(String path) {
   for (final v in library.volumes) {
-    if (v.path.isEmpty || _trimSlash(v.path) != clean) continue;
-    if (v.isPrimary) return _internalLabel;
-    if (v.isSd) return 'SD card';
-    if (v.isUsb) return 'USB drive';
-    return 'Mounted storage';
-  }
-  if (RegExp(r'^/storage/[^/]+$').hasMatch(clean) && clean != '/storage/emulated' && clean != '/storage/self') {
-    return 'Mounted storage';
+    if (v.path.isNotEmpty && p.equals(v.path, path)) return v.description;
   }
   return null;
 }
@@ -112,32 +98,27 @@ Future<RootDeleteGuard?> guardRootDelete(
 }) async {
   final roots = <String, String>{};
   for (final path in paths) {
-    final type = rootStorageType(path);
-    if (type != null) roots[path] = type;
+    final name = rootStorageName(path);
+    if (name != null) roots[path] = name;
   }
   if (roots.isEmpty) return RootDeleteGuard(paths, videos);
-  final types = roots.values.toSet().toList();
   final decision = await showDialog<_RootDecision>(
     context: context,
     barrierDismissible: false,
     useRootNavigator: true,
-    builder: (_) => _RootDeleteDialog(
-      typeText: types.join(', '),
-      hasInternal: types.contains(_internalLabel),
-      hasMounted: types.any((t) => t != _internalLabel),
-    ),
+    builder: (_) => _RootDeleteDialog(typeText: roots.values.toSet().join(', ')),
   );
   if (decision == null || decision.choice == _RootChoice.cancel) return null;
   final rest = paths.where((x) => !roots.containsKey(x)).toList();
   final vids = List<VideoItem>.from(videos);
-  for (final entry in roots.entries) {
-    if (decision.choice == _RootChoice.skipMounted && entry.value != _internalLabel) continue;
+  // "Skip mounted" leaves every storage root out and keeps the other selected items.
+  for (final root in decision.choice == _RootChoice.skipMounted ? const <String>[] : roots.keys) {
     if (decision.onlyVideos) {
       for (final v in library.videos) {
-        if (v.path.startsWith('${_trimSlash(entry.key)}/') && !vids.any((x) => x.id == v.id)) vids.add(v);
+        if (p.isWithin(root, v.path) && !vids.any((x) => x.id == v.id)) vids.add(v);
       }
     } else {
-      rest.add(entry.key);
+      rest.add(root);
     }
   }
   if (rest.isEmpty && vids.isEmpty) return null;
@@ -145,10 +126,8 @@ Future<RootDeleteGuard?> guardRootDelete(
 }
 
 class _RootDeleteDialog extends StatefulWidget {
-  const _RootDeleteDialog({required this.typeText, required this.hasInternal, required this.hasMounted});
+  const _RootDeleteDialog({required this.typeText});
   final String typeText;
-  final bool hasInternal;
-  final bool hasMounted;
 
   @override
   State<_RootDeleteDialog> createState() => _RootDeleteDialogState();
@@ -248,17 +227,13 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
                 child: _label(_know && _left > 0 ? 'Continue $_left' : 'Continue'),
               ),
             ),
-            if (widget.hasMounted)
-              Expanded(
-                child: FilledButton.tonal(
-                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-                  // With internal storage also selected this still deletes it, so it needs the confirmation.
-                  onPressed: widget.hasInternal && !ready
-                      ? null
-                      : () => Navigator.pop(context, _RootDecision(_RootChoice.skipMounted, onlyVideos: _onlyVideos)),
-                  child: _label('Skip\nmounted'),
-                ),
+            Expanded(
+              child: FilledButton.tonal(
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                onPressed: () => Navigator.pop(context, _RootDecision(_RootChoice.skipMounted, onlyVideos: _onlyVideos)),
+                child: _label('Skip\nmounted'),
               ),
+            ),
           ],
         ),
       ],
