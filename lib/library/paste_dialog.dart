@@ -8,6 +8,8 @@ import 'package:video_player_app/library/library.dart';
 import 'package:video_player_app/main.dart' show library;
 import 'package:video_player_app/native/android_bridge.dart';
 
+const _dialogSwap = Duration(milliseconds: 250);
+
 PasteJob? _activeJob;
 BuildContext? _activeCtx;
 
@@ -18,10 +20,6 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
       ..failedPath = dir;
   }
   final job = PasteJob(cut: library.clipCut);
-  job.onConflict = (name, isDir) async {
-    if (!context.mounted) return const ConflictChoice(ConflictAction.cancel);
-    return askConflictDialog(context, name);
-  };
   _activeJob = job;
   _activeCtx = context;
   final rootNav = Navigator.of(context, rootNavigator: true);
@@ -34,6 +32,23 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
       builder: (_) => PopScope(canPop: false, child: _PasteDialog(job: job)),
     );
   }
+
+  // One dialog at a time: close the progress dialog, ask about the conflict,
+  // then bring the progress dialog back.
+  job.onConflict = (name, isDir) async {
+    if (!context.mounted) return const ConflictChoice(ConflictAction.cancel);
+    final reopen = !job.hidden.value;
+    if (reopen) {
+      rootNav.pop();
+      await Future<void>.delayed(_dialogSwap);
+    }
+    final choice = await askConflictDialog(context, name);
+    if (reopen && context.mounted) {
+      await Future<void>.delayed(_dialogSwap);
+      showUi();
+    }
+    return choice;
+  };
 
   showUi();
   unawaited(AndroidBridge.showTransferNotification(
