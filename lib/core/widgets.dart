@@ -585,7 +585,9 @@ Future<void> showItemsMenu(
           final ok = !appSettings.confirmDelete ||
               await confirm(context, single && folders.isEmpty && files.isEmpty ? 'Delete this video?' : 'Delete $what?', detail);
           if (ok != true || !context.mounted) return;
-          final done = await deleteWithProgress(context, paths: [...folders, ...files], videos: direct);
+          final guard = await guardRootDelete(context, paths: [...folders, ...files], videos: direct);
+          if (guard == null || !context.mounted) return;
+          final done = await deleteWithProgress(context, paths: guard.paths, videos: guard.videos);
           if (!context.mounted) return;
           if (!done) {
             showAllFilesFailed(context, 'Delete');

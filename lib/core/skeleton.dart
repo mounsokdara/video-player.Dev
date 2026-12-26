@@ -65,7 +65,7 @@ class VideoLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const SizedBox.expand(
         child: Center(
-          child: FittedBox(fit: BoxFit.scaleDown, child: CircularProgressIndicator(color: Colors.white)),
+          child: FittedBox(fit: BoxFit.scaleDown, child: CircularProgressIndicator()),
         ),
       );
 }

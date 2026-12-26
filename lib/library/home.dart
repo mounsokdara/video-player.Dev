@@ -472,7 +472,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           folders.isEmpty ? 'This cannot be undone.' : 'Folders are deleted with everything inside them. This cannot be undone.',
         );
     if (ok != true || !mounted) return;
-    final done = await deleteWithProgress(context, paths: [...folders, ...loose], videos: items);
+    final guard = await guardRootDelete(context, paths: [...folders, ...loose], videos: items);
+    if (guard == null || !mounted) return;
+    final done = await deleteWithProgress(context, paths: guard.paths, videos: guard.videos);
     if (!done && mounted) {
       showAllFilesFailed(context, 'Delete');
     } else if (mounted) {
@@ -589,6 +591,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     final res = await pasteWithProgress(context, dir);
+    library.clearClipboard();
     if (!mounted) return;
     setState(() {});
     if (res.cancelled) {
