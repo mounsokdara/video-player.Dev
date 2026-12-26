@@ -1135,7 +1135,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
           color: Colors.black,
           child: c != null && c.video != null
               ? _video(c, size, mini: true, fitAs: AspectMode.fit)
-              : const Center(child: CircularProgressIndicator()),
+              : const VideoSkeleton(),
         ),
         if (appSettings.liveCaption)
           Positioned(
@@ -1417,10 +1417,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
           return _video(c, Size(w, h));
         }
       } catch (_) {}
-      // While the card is still growing out of the mini player, keep its skeleton.
-      final dock = widget.dock;
-      if (dock != null && dock.open.value < 1) return const VideoSkeleton();
-      return const Center(child: CircularProgressIndicator());
+      return const VideoSkeleton();
     }
 
     final frame = videoBox != null
@@ -1892,7 +1889,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     if (_handedOff) return const ColoredBox(color: Colors.black);
     try {
       if (!c.hasPlayer || c.video == null) {
-        return const SizedBox.expand(child: Center(child: CircularProgressIndicator()));
+        return const VideoSkeleton();
       }
     } catch (_) {
       return const SizedBox.expand();

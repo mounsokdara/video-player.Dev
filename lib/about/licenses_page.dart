@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 
 import 'package:video_player_app/about/about_info.dart';
 import 'package:video_player_app/about/about_widgets.dart';
+import 'package:video_player_app/core/skeleton.dart';
 import 'package:video_player_app/core/links.dart';
 import 'package:video_player_app/core/markdown_view.dart';
 
@@ -99,7 +100,7 @@ class _LicensesPageState extends State<LicensesPage> {
           future: _packages,
           builder: (context, snap) {
             if (snap.connectionState != ConnectionState.done) {
-              return const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()));
+              return SliverList.builder(itemCount: 8, itemBuilder: (_, _) => const ListTile(title: LabelSkeleton()));
             }
             final items = snap.data ?? const <_Pkg>[];
             if (items.isEmpty) {

@@ -66,7 +66,7 @@ class _ChangelogPageState extends State<ChangelogPage> {
                 ),
               ],
             ),
-            if (_loading && feed == null)
+            if (_loading)
               SliverList.builder(
                 itemCount: 3,
                 itemBuilder: (_, _) => Center(
