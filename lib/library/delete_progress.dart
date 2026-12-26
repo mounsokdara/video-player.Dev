@@ -218,9 +218,9 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
                 style: FilledButton.styleFrom(
                   backgroundColor: scheme.error,
                   foregroundColor: scheme.onError,
-                  // Stays in the danger color while waiting for the confirmation.
-                  disabledBackgroundColor: scheme.errorContainer,
-                  disabledForegroundColor: scheme.onErrorContainer,
+                  // Greyed red while locked, so it does not look tappable yet.
+                  disabledBackgroundColor: Color.alphaBlend(scheme.errorContainer.withValues(alpha: 0.35), scheme.surfaceContainerHighest),
+                  disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.45),
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                 ),
                 onPressed: ready ? () => Navigator.pop(context, _RootDecision(_RootChoice.proceed, onlyVideos: _onlyVideos)) : null,
