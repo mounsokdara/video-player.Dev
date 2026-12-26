@@ -32,6 +32,7 @@
 - Importing a list.json model list
 
 ## Fixed
+- A video no longer starts playing while the mini player is hidden on the side
 - Default model showed Whisper Base for imported models
 - Importing large files no longer freezes the screen
 - AVI and FLV files showed a crash report, now a short unsupported format message and the file is not marked deleted

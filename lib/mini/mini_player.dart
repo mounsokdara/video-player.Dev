@@ -96,7 +96,9 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   double _w = MiniGeom.defW;
   Offset? _pos;
-  var _parked = false;
+  // Shared with the engine, which skips play while the card is hidden on the side.
+  bool get _parked => MiniMemory.parked;
+  set _parked(bool v) => MiniMemory.parked = v;
   DateTime _arrowLastMove = DateTime.now();
   int _parkSide = 0;
   bool _dismissed = false;
@@ -149,6 +151,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   @override
   void initState() {
     super.initState();
+    _parked = false;
     _ticker = createTicker(_onFrame);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointer);
     _bind();
@@ -211,6 +214,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
 
   @override
   void dispose() {
+    _parked = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       PlaybackSession.dockProgress.value = 0;
     });
@@ -363,7 +367,8 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final c = PlaybackSession.controller;
     if (c == null) return;
     try {
-      if (c.value.isPlaying) {
+      // wantPlay also covers a video that is still loading.
+      if (c.value.isPlaying || c.wantPlay) {
         _wasPlayingBeforePark = true;
         unawaited(c.pause());
       }

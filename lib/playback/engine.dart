@@ -432,6 +432,11 @@ class PlaybackEngine extends ChangeNotifier {
   bool get _heldInBackground => PlaybackSession.away && !appSettings.backgroundPlay;
 
   Future<void> play() async {
+    if (MiniMemory.parked) {
+      DeveloperLog.player('play skipped, mini player hidden on the side');
+      wantPlay = false;
+      return;
+    }
     if (_heldInBackground) {
       DeveloperLog.player('play blocked in background');
       wantPlay = false;
@@ -446,7 +451,7 @@ class PlaybackEngine extends ChangeNotifier {
     }
     _alive.add(this);
     await _pauseOthers();
-    if (!_mine || !wantPlay || _heldInBackground) return;
+    if (!_mine || !wantPlay || _heldInBackground || MiniMemory.parked) return;
     await _NativeBus.call('play');
   }
 
