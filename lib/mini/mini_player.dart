@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:video_player_app/accessibility/live_caption/live_caption_overlay.dart';
 import 'package:video_player_app/core/developer_log.dart';
 import 'package:video_player_app/core/models.dart';
+import 'package:video_player_app/core/skeleton.dart';
 import 'package:video_player_app/playback/engine.dart';
 
 import 'package:video_player_app/native/android_bridge.dart';
@@ -1318,9 +1319,13 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none)),
-                                  const SizedBox(height: 2),
-                                  Text(item?.folderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xB3FFFFFF), decoration: TextDecoration.none)),
+                                  if (item == null)
+                                    const LabelSkeleton(color: Color(0x40FFFFFF))
+                                  else ...[
+                                    Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none)),
+                                    const SizedBox(height: 2),
+                                    Text(item.folderName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xB3FFFFFF), decoration: TextDecoration.none)),
+                                  ],
                                 ],
                               ),
                             ),
@@ -1365,9 +1370,13 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(item?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface, decoration: TextDecoration.none)),
-                                      const SizedBox(height: 2),
-                                      Text(item?.folderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.7), decoration: TextDecoration.none)),
+                                      if (item == null)
+                                        const LabelSkeleton()
+                                      else ...[
+                                        Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface, decoration: TextDecoration.none)),
+                                        const SizedBox(height: 2),
+                                        Text(item.folderName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.7), decoration: TextDecoration.none)),
+                                      ],
                                     ],
                                   ),
                                 ),

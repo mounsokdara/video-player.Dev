@@ -93,3 +93,25 @@ class CardSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// Placeholder for a file name and, with [lines] set to 2, the folder name under it.
+class LabelSkeleton extends StatelessWidget {
+  const LabelSkeleton({super.key, this.lines = 2, this.color});
+  final int lines;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line(double part, double height) => FractionallySizedBox(
+          widthFactor: part,
+          child: SkeletonBox(height: height, radius: 4, color: color),
+        );
+    return Skeleton(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [line(0.8, 10), if (lines > 1) ...[const SizedBox(height: 6), line(0.5, 8)]],
+      ),
+    );
+  }
+}
