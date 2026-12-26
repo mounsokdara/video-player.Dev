@@ -226,6 +226,7 @@ class _RootDeleteDialogState extends State<_RootDeleteDialog> {
       actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
       actions: [
         Row(
+          spacing: 6,
           children: [
             Expanded(
               child: TextButton(
