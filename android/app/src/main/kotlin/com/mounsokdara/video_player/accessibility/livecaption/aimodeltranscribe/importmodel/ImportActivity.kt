@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.widget.CheckBox
+import android.widget.FrameLayout
 import com.mounsokdara.video_player.accessibility.livecaption.ModelStore
 import com.mounsokdara.video_player.accessibility.livecaption.aimodeltranscribe.ClassicActivity
 import com.mounsokdara.video_player.accessibility.livecaption.aimodeltranscribe.ModelActions
@@ -17,6 +19,11 @@ class ImportActivity : ClassicActivity() {
     private val reqFiles = 4101
     private val reqFolder = 4102
     private val actions = ModelActions(this) { rebuild() }
+
+    private enum class Choice { REPLACE, RENAME, SKIP }
+
+    /** Answer reused for the remaining duplicates of one import. */
+    private var forAll: Choice? = null
 
     override val screenTitle: String get() = "Import AI model"
 
@@ -58,7 +65,10 @@ class ImportActivity : ClassicActivity() {
         var found = emptyList<ModelStore.Found>()
         actions.runBusy("Looking for models", { found = find() }) {
             if (found.isEmpty()) actions.toast("No complete model found. It needs an encoder, a decoder and tokens.txt")
-            else importNext(found, 0)
+            else {
+                forAll = null
+                importNext(found, 0)
+            }
         }
     }
 
@@ -92,16 +102,50 @@ class ImportActivity : ClassicActivity() {
         } else if (!ModelStore.exists(this, model.id)) {
             copy(model, model.id, next)
         } else {
-            AlertDialog.Builder(this)
-                .setTitle("\"${model.id}\" already exists")
-                .setMessage("Replace the installed model, or keep both by renaming the new one?")
-                .setCancelable(false)
-                .setPositiveButton("Replace") { _, _ -> copy(model, model.id, next) }
-                .setNeutralButton("Rename") { _, _ ->
-                    actions.askName("New name", ModelStore.freeId(this, model.id), next) { copy(model, it, next) }
-                }
-                .setNegativeButton("Skip") { _, _ -> next() }
-                .show()
+            val saved = forAll
+            if (saved != null) resolve(saved, model, next)
+            else askDuplicate(model, found.drop(index + 1), next)
+        }
+    }
+
+    private fun askDuplicate(model: ModelStore.Found, rest: List<ModelStore.Found>, next: () -> Unit) {
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("\"${model.id}\" already exists")
+            .setMessage("Replace the installed model, or keep both by renaming the new one?")
+            .setCancelable(false)
+        // Only offered when another duplicate is still waiting in this import.
+        val all = if (rest.any { it.id == model.id || ModelStore.exists(this, it.id) }) {
+            CheckBox(this).apply { text = "Apply to subsequent conflicts" }
+        } else {
+            null
+        }
+        if (all != null) {
+            val side = (20 * dp).toInt()
+            dialog.setView(FrameLayout(this).apply {
+                setPadding(side, 0, side, 0)
+                addView(all)
+            })
+        }
+        fun answer(choice: Choice) {
+            if (all?.isChecked == true) forAll = choice
+            // A single rename lets the user type the name, "all" numbers them automatically.
+            if (choice == Choice.RENAME && forAll == null) {
+                actions.askName("New name", ModelStore.freeId(this, model.id), next) { copy(model, it, next) }
+            } else {
+                resolve(choice, model, next)
+            }
+        }
+        dialog.setPositiveButton("Replace") { _, _ -> answer(Choice.REPLACE) }
+            .setNeutralButton("Rename") { _, _ -> answer(Choice.RENAME) }
+            .setNegativeButton("Skip") { _, _ -> answer(Choice.SKIP) }
+            .show()
+    }
+
+    private fun resolve(choice: Choice, model: ModelStore.Found, next: () -> Unit) {
+        when (choice) {
+            Choice.REPLACE -> copy(model, model.id, next)
+            Choice.RENAME -> copy(model, ModelStore.freeId(this, model.id), next)
+            Choice.SKIP -> next()
         }
     }
 

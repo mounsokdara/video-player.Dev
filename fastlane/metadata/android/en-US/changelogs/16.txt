@@ -1,5 +1,5 @@
 • Import AI models from a folder or files
-• Duplicate model: replace or rename
+• Duplicate model: replace or rename, can apply to all
 • Set default, rename, details, export and delete your models
 • Clickable links and formatted changelog
 • PiP has previous, play/pause and next
