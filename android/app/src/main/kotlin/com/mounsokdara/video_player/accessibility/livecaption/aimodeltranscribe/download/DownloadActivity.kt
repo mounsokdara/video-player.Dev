@@ -96,8 +96,8 @@ class DownloadActivity : ClassicActivity() {
             val engine = ModelStore.item(this, ModelStore.RUNTIME)
             askEngine(
                 "Speech engine required",
-                later = { confirmModel(item) },
-                "Before you download this model, you need to install the speech engine. It runs voice recognition and voice detection on your device, using code from the sherpa-onnx project. Downloads are SHA-256 verified. Please note that I didn't build this native code.  This file size is taking About ${engine.totalApprox / 1_000_000} MB, This can take few min to download and it's depend on your network speed"
+                "Before you download this model, you need to install the speech engine. It runs voice recognition and voice detection on your device, using code from the sherpa-onnx project. Downloads are SHA-256 verified. Please note that I didn't build this native code.  This file size is taking About ${engine.totalApprox / 1_000_000} MB, This can take few min to download and it's depend on your network speed",
+                later = { confirmModel(item) }
             ) { ModelStore.download(this, engine.id) }
         } else {
             confirmModel(item)
