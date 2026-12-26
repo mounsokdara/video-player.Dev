@@ -640,7 +640,6 @@ class PlaybackSession {
 
   static Future<bool> swapTo(VideoItem next, {required List<VideoItem> list, required int at, bool forceSoftware = false}) async {
     if (_busy) return false;
-    final leaving = item?.path;
     if (isMissingSource(next.path) && next.path != item?.path) {
       markDeleted([next.path]);
       return false;

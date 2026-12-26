@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
@@ -46,26 +45,10 @@ class AndroidBridge {
     return _captionEvents!;
   }
 
-  static Future<String> launchState() async {
-    try {
-      return await _ch.invokeMethod<String>('launchState') ?? 'launcher';
-    } catch (_) {
-      return 'launcher';
-    }
-  }
-
   static Future<void> finishViewer() async {
     try {
       await _ch.invokeMethod<bool>('finishViewer');
     } catch (_) {}
-  }
-
-  static Future<bool> openWithOtherApp(String path) async {
-    try {
-      return await _ch.invokeMethod<bool>('openWithOtherApp', {'path': path}) ?? false;
-    } catch (_) {
-      return false;
-    }
   }
 
   static Future<bool> sharePaths(List<String> paths) async {

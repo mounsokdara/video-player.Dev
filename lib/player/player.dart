@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:battery_plus/battery_plus.dart';
@@ -9,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:screen_brightness/screen_brightness.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:vibration/vibration.dart';
 import 'package:video_player_app/library/delete_progress.dart';
 import 'package:video_player_app/accessibility/live_caption/live_caption_overlay.dart';
@@ -25,7 +23,6 @@ import 'package:video_player_app/core/developer_log.dart';
 import 'package:video_player_app/player/hud.dart';
 import 'package:video_player_app/core/insets.dart';
 import 'package:video_player_app/library/library.dart';
-import 'package:video_player_app/main.dart' show library;
 import 'package:video_player_app/core/models.dart';
 import 'package:video_player_app/player/render_sheet.dart';
 import 'package:video_player_app/player/player_dock.dart';

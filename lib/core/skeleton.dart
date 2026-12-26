@@ -94,9 +94,9 @@ class CardSkeleton extends StatelessWidget {
   }
 }
 
-/// Placeholder for a file name and, with [lines] set to 2, the folder name under it.
-class LabelSkeleton extends StatelessWidget {
-  const LabelSkeleton({super.key, this.lines = 2, this.color});
+/// Two grey lines shaped like a name and the details under it. Does not pulse by itself.
+class _Lines extends StatelessWidget {
+  const _Lines({this.lines = 2, this.color});
   final int lines;
   final Color? color;
 
@@ -106,12 +106,70 @@ class LabelSkeleton extends StatelessWidget {
           widthFactor: part,
           child: SkeletonBox(height: height, radius: 4, color: color),
         );
-    return Skeleton(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [line(0.8, 10), if (lines > 1) ...[const SizedBox(height: 6), line(0.5, 8)]],
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [line(0.8, 10), if (lines > 1) ...[const SizedBox(height: 6), line(0.5, 8)]],
     );
   }
+}
+
+/// Placeholder for a file name and, with [lines] set to 2, the folder name under it.
+class LabelSkeleton extends StatelessWidget {
+  const LabelSkeleton({super.key, this.lines = 2, this.color});
+  final int lines;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Skeleton(child: _Lines(lines: lines, color: color));
+}
+
+/// Placeholder for one video in a list: thumbnail, title and details.
+class VideoRowSkeleton extends StatelessWidget {
+  const VideoRowSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Skeleton(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              SkeletonBox(width: 128, height: 72, radius: 10),
+              SizedBox(width: 12),
+              Expanded(child: _Lines()),
+            ],
+          ),
+        ),
+      );
+}
+
+/// Placeholder for one video in the grid. Fills its grid cell.
+class VideoCardSkeleton extends StatelessWidget {
+  const VideoCardSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) => Skeleton(
+        child: Material(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: SkeletonBox(radius: 0)),
+              Padding(padding: EdgeInsets.fromLTRB(10, 10, 10, 14), child: _Lines()),
+            ],
+          ),
+        ),
+      );
+}
+
+/// Placeholder for one folder: icon, folder name and video count.
+class FolderRowSkeleton extends StatelessWidget {
+  const FolderRowSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Skeleton(
+        child: ListTile(leading: SkeletonBox(width: 40, height: 40), title: _Lines()),
+      );
 }

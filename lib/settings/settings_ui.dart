@@ -14,7 +14,6 @@ import 'package:video_player_app/player/hud.dart';
 import 'package:video_player_app/core/insets.dart';
 import 'package:video_player_app/main.dart';
 import 'package:video_player_app/core/models.dart';
-import 'package:video_player_app/settings/settings.dart';
 import 'package:video_player_app/playback/session.dart';
 import 'package:video_player_app/core/material_you.dart';
 import 'package:video_player_app/core/widgets.dart';

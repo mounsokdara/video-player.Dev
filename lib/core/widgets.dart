@@ -1,11 +1,9 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as pth;
-import 'package:share_plus/share_plus.dart';
 
 import 'package:video_player_app/library/file_transfer.dart';
 import 'package:video_player_app/library/paste_dialog.dart';

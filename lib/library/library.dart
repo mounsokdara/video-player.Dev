@@ -40,10 +40,6 @@ class LibraryService {
     clipPaths = [];
   }
 
-  void copyEntry(String path) => copyEntries([path]);
-
-  void cutEntry(String path) => cutEntries([path]);
-
   void copyEntries(Iterable<String> paths) {
     clipPaths = paths.where((e) => e.isNotEmpty).toSet().toList();
     clipPath = clipPaths.isEmpty ? null : clipPaths.first;

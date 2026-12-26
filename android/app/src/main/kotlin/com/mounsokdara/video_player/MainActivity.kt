@@ -218,14 +218,12 @@ open class MainActivity : FlutterActivity() {
                 try {
                     if (appNative.handleLocal(call.method, call, result)) return@setMethodCallHandler
                     when (call.method) {
-                        "launchState" -> result.success(launchState())
                         "finishViewer" -> {
                             finishViewer()
                             result.success(true)
                         }
                         "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                         "installApk" -> result.success(installApk(call.argument<String>("path")))
-                        "openWithOtherApp" -> result.success(openWithOtherApp(call.argument<String>("path")))
                         "sharePaths" -> {
                             @Suppress("UNCHECKED_CAST")
                             val paths = call.argument<List<String>>("paths") ?: emptyList()
@@ -803,9 +801,6 @@ open class MainActivity : FlutterActivity() {
             }
         }
     }
-
-    /** Launch state for Flutter: "launcher" (normal) or "external" (opened from another app). */
-    open fun launchState(): String = "launcher"
 
     /** Finish this activity when the external viewer is closed (returns to the other app). */
     fun finishViewer() {
@@ -1474,23 +1469,6 @@ open class MainActivity : FlutterActivity() {
         }
         val m = Regex("^/storage/([^/]+)(?:/(.*))?$").find(path) ?: return null
         return m.groupValues[1] + ":" + m.groupValues[2]
-    }
-
-    private fun openWithOtherApp(path: String?): Boolean {
-        if (path == null) return false
-        return try {
-            val file = File(path)
-            if (!file.isFile) return false
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
-            val view = Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, mime)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(view, file.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-            true
-        } catch (_: Throwable) {
-            false
-        }
     }
 
     private fun shareUri(file: File): Uri? {
