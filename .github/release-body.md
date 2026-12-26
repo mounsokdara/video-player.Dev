@@ -7,7 +7,7 @@
 - The version tag points at the commit that was released
 - Links are clickable in the changelog, update dialog, console and every open source license
 - Changelog and open source licenses show formatted Markdown
-- Picture-in-picture shows only the video and captions, with previous, play/pause and next buttons, even when the equalizer or playlist is open
+- Picture-in-picture has previous, play/pause and next buttons
 - Videos opened from another app share the app window instead of opening a second one
 - Duplicate copies are named "name (1).ext" instead of "name_copy.ext"
 
@@ -32,6 +32,7 @@
 - Importing a list.json model list
 
 ## Fixed
+- Picture-in-picture showed the whole app screen (controls, equalizer, playlist), now only the video and captions
 - A video no longer starts playing while the mini player is hidden on the side
 - Default model showed Whisper Base for imported models
 - Importing large files no longer freezes the screen
