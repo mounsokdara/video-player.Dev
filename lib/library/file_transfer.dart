@@ -86,7 +86,7 @@ Future<int> _sizeOf(String path) async {
   }
 }
 
-String _uniqueDest(String dir, String name, {required bool isDir}) {
+String uniqueDest(String dir, String name, {required bool isDir}) {
   var dest = p.join(dir, name);
   if (!_exists(dest)) return dest;
   final stem = isDir ? name : p.basenameWithoutExtension(name);
@@ -224,7 +224,7 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       if (choice.action == ConflictAction.replace) {
         removePartial(dest);
       } else {
-        dest = _uniqueDest(dir, p.basename(src), isDir: isDir);
+        dest = uniqueDest(dir, p.basename(src), isDir: isDir);
       }
     }
     tick(p.basename(src), i + 1, force: true);

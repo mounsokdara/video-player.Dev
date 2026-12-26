@@ -20,7 +20,7 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
   final job = PasteJob(cut: library.clipCut);
   job.onConflict = (name, isDir) async {
     if (!context.mounted) return const ConflictChoice(ConflictAction.cancel);
-    return _askConflict(context, name);
+    return askConflictDialog(context, name);
   };
   _activeJob = job;
   _activeCtx = context;
@@ -72,7 +72,7 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
   return res;
 }
 
-Future<ConflictChoice> _askConflict(BuildContext context, String name) async {
+Future<ConflictChoice> askConflictDialog(BuildContext context, String name) async {
   var action = ConflictAction.replace;
   var applyAll = false;
   final res = await showDialog<ConflictChoice>(

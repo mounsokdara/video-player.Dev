@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import 'package:path/path.dart' as pth;
 import 'package:share_plus/share_plus.dart';
 
+import 'package:video_player_app/library/file_transfer.dart';
+import 'package:video_player_app/library/paste_dialog.dart';
 import 'package:video_player_app/core/slide_snackbar.dart';
 import 'package:video_player_app/about/about_info.dart';
 import 'package:video_player_app/native/android_bridge.dart';
@@ -800,8 +802,30 @@ Future<String?> promptRename(BuildContext context, String path, {bool isDir = fa
     final name = input.trim();
     if (name == current) return null;
     error = renameError(name, current, isDir: isDir);
-    if (error == null && (File(pth.join(dir, name)).existsSync() || Directory(pth.join(dir, name)).existsSync())) {
-      error = 'A file or folder with this name already exists';
+    if (error == null) {
+      final target = pth.join(dir, name);
+      if (File(target).existsSync() || Directory(target).existsSync()) {
+        final choice = await askConflictDialog(context, name);
+        if (!context.mounted) return null;
+        switch (choice.action) {
+          case ConflictAction.cancel:
+          case ConflictAction.skip:
+            return null;
+          case ConflictAction.replace:
+            try {
+              if (FileSystemEntity.isDirectorySync(target)) {
+                Directory(target).deleteSync(recursive: true);
+              } else {
+                File(target).deleteSync();
+              }
+            } catch (_) {
+              return null;
+            }
+            return name;
+          case ConflictAction.keepBoth:
+            return pth.basename(uniqueDest(dir, name, isDir: isDir));
+        }
+      }
     }
     if (error == null) return name;
     initial = name;
