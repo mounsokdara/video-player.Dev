@@ -75,6 +75,8 @@ class _LiveCaptionPageState extends State<LiveCaptionPage> with WidgetsBindingOb
                 leading: Icon(Icons.info_outline, color: scheme.primary),
                 title: const Text('AI model needed'),
                 subtitle: const Text('Download the speech engine and an AI model under Manage AI model.'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => AndroidBridge.openRoute('/live-caption/ai-model/download'),
               ),
             const Divider(height: 1),
             ListTile(

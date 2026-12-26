@@ -7,6 +7,7 @@ import android.view.accessibility.CaptioningManager
 import com.mounsokdara.video_player.accessibility.livecaption.LiveCaptionActivity
 import com.mounsokdara.video_player.accessibility.livecaption.LiveCaptionEngine
 import com.mounsokdara.video_player.accessibility.livecaption.aimodeltranscribe.AiModelTranscribeActivity
+import com.mounsokdara.video_player.accessibility.livecaption.aimodeltranscribe.download.DownloadActivity
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
 
@@ -70,6 +71,7 @@ class AppNative(
                     "/floating-buttons" -> FloatingButtonsActivity::class.java
                     "/live-caption" -> LiveCaptionActivity::class.java
                     "/live-caption/ai-model" -> AiModelTranscribeActivity::class.java
+                    "/live-caption/ai-model/download" -> DownloadActivity::class.java
                     else -> null
                 }
                 if (target != null) activity.startActivity(Intent(activity, target))
