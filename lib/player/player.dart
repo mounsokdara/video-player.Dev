@@ -1505,6 +1505,28 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
               ),
             ),
             ),
+            // Above the video, below every control, HUD and chip.
+            PlayerRippleLayer(
+              size: size,
+              ripples: _ripples,
+              leftCount: _leftCount,
+              rightCount: _rightCount,
+              leftOn: _leftOn,
+              rightOn: _rightOn,
+              midBursts: _midBursts,
+              reduceMotion: appSettings.reduceMotion,
+              onRippleDone: (id) {
+                if (!mounted) return;
+                setState(() {
+                  _ripples.removeWhere((e) => e.id == id);
+                  _activeRipples = (_activeRipples - 1).clamp(0, 99);
+                });
+              },
+              onMidDone: (id) {
+                if (!mounted) return;
+                setState(() => _midBursts.removeWhere((e) => e.id == id));
+              },
+            ),
             if (speeding)
               const IgnorePointer(
                 child: Center(
@@ -1589,27 +1611,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                 ),
               ),
             if (_scrub != null && !(showUi && !locked)) _seekHud(c, pad),
-            PlayerRippleLayer(
-              size: size,
-              ripples: _ripples,
-              leftCount: _leftCount,
-              rightCount: _rightCount,
-              leftOn: _leftOn,
-              rightOn: _rightOn,
-              midBursts: _midBursts,
-              reduceMotion: appSettings.reduceMotion,
-              onRippleDone: (id) {
-                if (!mounted) return;
-                setState(() {
-                  _ripples.removeWhere((e) => e.id == id);
-                  _activeRipples = (_activeRipples - 1).clamp(0, 99);
-                });
-              },
-              onMidDone: (id) {
-                if (!mounted) return;
-                setState(() => _midBursts.removeWhere((e) => e.id == id));
-              },
-            ),
           ],
     );
   }
