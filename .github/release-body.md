@@ -14,6 +14,7 @@
 ## New
 - Cancelling a copy or move asks for confirmation first, in the same dialog
 - The mini player can be opened or closed while its animation is still running
+- The mini player can be dragged while it is still opening or closing
 - Live Caption model list (name, download link, description) is kept in app data
 - A confirmation is shown before an AI model downloads
 - Open source licenses shows the app license and everything it uses, all readable in the app

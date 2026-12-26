@@ -108,40 +108,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   final Map<int, Offset> _fingers = <int, Offset>{};
   final ValueNotifier<bool> _capture = ValueNotifier<bool>(false);
   bool _controlTouched = false;
-  int? _catchPointer;
-  Offset _catchStart = Offset.zero;
 
-  // The open / minimize animation is still running and no finger is driving it.
-  bool get _midFlight =>
-      !_closingOut && !_dismissed && !_gestureActive && (_se.value - _se.target).abs() > 0.01;
-
-  // Catches touches on a moving card so the motion can be reversed at once.
-  Widget _flightCatcher() => Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (e) {
-          if (_catchPointer != null) return;
-          _catchPointer = e.pointer;
-          _catchStart = e.position;
-        },
-        child: const SizedBox.expand(),
-      );
-
-  // Swipe up opens, swipe down closes. A tap only ever opens: it never minimizes.
-  void _endCatch(PointerEvent e) {
-    _catchPointer = null;
-    if (e is! PointerUpEvent || _closingOut || _dismissed) return;
-    final dy = e.position.dy - _catchStart.dy;
-    final swiped = dy.abs() > _slop;
-    if (!swiped && _wantFull) return;
-    final open = swiped ? dy < 0 : true;
-    if (_isDocked) {
-      _dockSettle(open);
-    } else if (open) {
-      _expand();
-    } else {
-      _minimize();
-    }
-  }
+  // The finger landed while the card was opening or closing.
+  bool _midGrab = false;
+  Rect _lastRect = Rect.zero;
 
   bool _overlayOn = false;
   Timer? _overlayTimer;
@@ -523,6 +493,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       if (_isDocked) _se.snap(_se.value);
       _sd.snap(_sd.value);
       _multi = false;
+      _midGrab = !_isDocked && (_wantFull || _se.value > 0.01);
       _downOnControl = onCard && control;
       _dragArmed = !_downOnControl;
       _capture.value = true;
@@ -583,6 +554,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     if ((focal - _gStartFocal).distance > _slop) {
       _moved = true;
     }
+    if (_midGrab) {
+      if (!_moved) return;
+      _grabMidTransition(focal);
+    }
 
     var targetW = _startW;
     if (_fingers.length >= 2) {
@@ -596,6 +571,20 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
       _w = targetW;
       _pos = newPos;
     });
+  }
+
+  // Turns a card caught mid-animation into the mini card, held at the same spot of it.
+  void _grabMidTransition(Offset focal) {
+    _midGrab = false;
+    final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || _lastRect.isEmpty || !appSettings.inAppMiniplayer) return;
+    final cardGlobal = box.localToGlobal(Offset.zero);
+    final fx = ((focal.dx - cardGlobal.dx) / _lastRect.width).clamp(0.0, 1.0);
+    final fy = ((focal.dy - cardGlobal.dy) / _lastRect.height).clamp(0.0, 1.0);
+    _parentOrigin = cardGlobal - _lastRect.topLeft;
+    _minimize();
+    _startW = _w;
+    _anchorInWidget = Offset(fx * _w, fy * MiniPhysics.boxFor(_w, footer: _footerRest).height);
   }
 
   void _onFingerUp(PointerEvent e) {
@@ -627,10 +616,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
   }
 
   void _onGlobalPointer(PointerEvent e) {
-    if (e.pointer == _catchPointer) {
-      if (e is PointerUpEvent || e is PointerCancelEvent) _endCatch(e);
-      return;
-    }
     if (!_fingers.containsKey(e.pointer)) return;
     if (e is PointerMoveEvent) {
       _onFingerMove(e);
@@ -648,7 +633,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
         _dockSettle(true);
         return;
       }
-      if (_style == MiniPlayerStyle.tapOverlay && !_parked) {
+      if (_style == MiniPlayerStyle.tapOverlay && !_parked && !_wantFull && _se.value <= 0.01) {
         _toggleOverlay();
         return;
       }
@@ -1257,7 +1242,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
               ignoring: _dismissed || cardOpacity < 0.1,
               child: Listener(
                 behavior: HitTestBehavior.opaque,
-                onPointerDown: interactive && !_midFlight
+                onPointerDown: interactive
                     ? (ev) {
                         if (ev.localPosition.dy <= pageH) _onFingerDown(ev, onCard: true);
                       }
@@ -1289,7 +1274,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                         height: pageH,
                         child: MediaQuery(
                           data: pageMq,
-                          child: ColoredBox(color: _isPill ? Color.fromRGBO(5, 6, 10, 0.7 + 0.3 * yT) : const Color(0xFF05060A), child: RepaintBoundary(child: _page)),
+                          child: ColoredBox(color: _isPill ? Color.fromRGBO(5, 6, 10, 0.7 + 0.3 * yT) : const Color(0xFF05060A), child: IgnorePointer(ignoring: e > 0.01 && e < 0.999, child: RepaintBoundary(child: _page))),
                         ),
                       ),
                       if (rowFade > 0.001 && _isPill) ...[
@@ -1444,15 +1429,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
             ),
           ),
         ),
-        if (_midFlight)
-          Positioned(
-            key: const ValueKey('flight-catcher'),
-            left: left,
-            top: top + _ss.value * m.height,
-            width: containerW,
-            height: cardH,
-            child: _flightCatcher(),
-          ),
       ],
     ),
     );
@@ -1517,6 +1493,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
     final miniRect = Rect.fromLTWH(pos.dx, pos.dy, _w, h);
     final fullRect = Offset.zero & _screen;
     final rect = Rect.lerp(miniRect, fullRect, t)!;
+    _lastRect = rect;
     final barH = MiniGeom.footerFor(_style, t);
     final radius = ui.lerpDouble(MiniGeom.cardRadius, 0, t)!;
     final pageW = rect.width;
@@ -1574,8 +1551,10 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                 ignoring: _dismissed || cardOpacity < 0.1,
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
-                  onPointerDown:
-                      interactive && !_midFlight ? (e) => _onFingerDown(e, onCard: true) : null,
+                  // Draggable until it rests full screen, also while it is still moving.
+                  onPointerDown: interactive || (!_closingOut && !_dismissed && appSettings.inAppMiniplayer && t < 0.999)
+                      ? (e) => _onFingerDown(e, onCard: true)
+                      : null,
                   child: KeyedSubtree(
                     key: const ValueKey('mini-card-body'),
                     child: Stack(
@@ -1601,7 +1580,7 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
                                   data: pageMq,
                                   child: ColoredBox(
                                     color: const Color(0xFF05060A),
-                                    child: RepaintBoundary(child: _page),
+                                    child: IgnorePointer(ignoring: t > 0.01 && t < 0.999, child: RepaintBoundary(child: _page)),
                                   ),
                                 ),
                               ),
@@ -1804,15 +1783,6 @@ class _MiniPlayerOverlayState extends State<MiniPlayerOverlay>
             ),
           ),
         ),
-        if (_midFlight)
-          Positioned(
-            key: const ValueKey('flight-catcher'),
-            left: rect.left,
-            top: rect.top + _ss.value * _screen.height,
-            width: rect.width,
-            height: rect.height,
-            child: _flightCatcher(),
-          ),
         if (showArrow && t < 0.01)
           Positioned(
             left: arrowLeft,
