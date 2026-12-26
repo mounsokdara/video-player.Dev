@@ -5,6 +5,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import com.mounsokdara.video_player.accessibility.livecaption.ModelStore
 import com.mounsokdara.video_player.accessibility.livecaption.aimodeltranscribe.ClassicActivity
 
@@ -88,6 +89,11 @@ class DownloadActivity : ClassicActivity() {
 
     private fun confirmDownload(item: ModelStore.Item) {
         // The speech engine is asked for first, also when a model download would pull it in.
+        // A model started now would write the same engine files a second time.
+        if (item.id != ModelStore.RUNTIME && ModelStore.state(ModelStore.RUNTIME).downloading) {
+            Toast.makeText(this, "Speech engine is still downloading", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (item.id == ModelStore.RUNTIME) {
             askEngine(
                 "Download native code?",
@@ -98,7 +104,7 @@ class DownloadActivity : ClassicActivity() {
             askEngine(
                 "Speech engine required",
                 "Before you download this model, you need to install the speech engine. It runs voice recognition and voice detection on your device, using code from the sherpa-onnx project. Downloads are SHA-256 verified. Please note that I didn't build this native code.  This file size is taking About ${engine.totalApprox / 1_000_000} MB, This can take few min to download and it's depend on your network speed"
-            ) { confirmModel(item) }
+            ) { ModelStore.download(this, engine.id) }
         } else {
             confirmModel(item)
         }
