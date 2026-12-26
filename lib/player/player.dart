@@ -62,6 +62,7 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  bool _inPip = false;
   late int index;
   PlaybackEngine? vc;
   bool ready = false;
@@ -262,7 +263,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     });
     persistTimer = Timer.periodic(const Duration(seconds: 4), (_) => _persistProgress());
     events = AndroidBridge.events().listen((e) {
-      if (e['type'] == 'media') {
+      if (e['type'] == 'pip') {
+        if (mounted) setState(() => _inPip = e['on'] == true);
+      } else if (e['type'] == 'media') {
         switch (e['action']) {
           case 'play':
             if (PlaybackSession.away && !appSettings.backgroundPlay) break;
@@ -1033,7 +1036,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     final pad = MediaQuery.viewPaddingOf(context);
     final dockLink = widget.dock;
     final Widget body;
-    if (dockLink != null && dockLink.closing) {
+    if (_inPip) {
+      body = _pipStage(c, size);
+    } else if (dockLink != null && dockLink.closing) {
       body = const ColoredBox(color: Colors.black);
     } else if (dockLink != null && dockLink.open.value < 0.35) {
       body = _dockStage(c, size);
@@ -1085,6 +1090,28 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       inner = const SizedBox.shrink();
     }
     return ColoredBox(color: Colors.black, child: inner);
+  }
+
+  /// The system picture-in-picture window: video and caption text only.
+  Widget _pipStage(PlaybackEngine? c, Size size) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(
+          color: Colors.black,
+          child: c != null && c.video != null
+              ? _video(c, size, mini: true, fitAs: AspectMode.fit)
+              : const Center(child: CircularProgressIndicator()),
+        ),
+        if (appSettings.liveCaption)
+          Positioned(
+            left: 4,
+            right: 4,
+            bottom: 4,
+            child: LiveCaptionOverlay(path: item.path, position: _posTick, compact: true, textOnly: true),
+          ),
+      ],
+    );
   }
 
   Widget _fullScaffold(PlaybackEngine? c, Size size, EdgeInsets pad) {
@@ -1823,7 +1850,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       ),
     );
   }
-  Widget _video(PlaybackEngine c, Size screen, {bool mini = false}) {
+  Widget _video(PlaybackEngine c, Size screen, {bool mini = false, AspectMode? fitAs}) {
     if (_handedOff) return const ColoredBox(color: Colors.black);
     try {
       if (!c.hasPlayer || c.video == null) {
@@ -1842,7 +1869,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       vw = 16;
       vh = 9;
     }
-    player = VlcFit(visW: vw, visH: vh, screen: screen, mode: mini ? AspectMode.zoom : aspect, child: player);
+    player = VlcFit(visW: vw, visH: vh, screen: screen, mode: fitAs ?? (mini ? AspectMode.zoom : aspect), child: player);
     final w = screen.width <= 0 ? 1.0 : screen.width;
     final h = screen.height <= 0 ? 1.0 : screen.height;
     player = SizedBox(width: w, height: h, child: player);

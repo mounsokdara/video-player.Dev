@@ -20,13 +20,15 @@ class EnginePositionListenable implements ValueListenable<int> {
 }
 
 class LiveCaptionOverlay extends StatefulWidget {
-  const LiveCaptionOverlay({super.key, required this.path, required this.position, this.compact = false});
+  const LiveCaptionOverlay({super.key, required this.path, required this.position, this.compact = false, this.textOnly = false});
 
   final String path;
 
   final ValueListenable<int> position;
 
   final bool compact;
+
+  final bool textOnly;
 
   @override
   State<LiveCaptionOverlay> createState() => _LiveCaptionOverlayState();
@@ -70,7 +72,7 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> with WidgetsBin
       animation: Listenable.merge([_ctl, widget.position]),
       builder: (context, _) {
         final text = _ctl.textAt(widget.position.value);
-        final chip = _ctl.chipText;
+        final chip = widget.textOnly ? null : _ctl.chipText;
         final p = _ctl.chipProgress;
         if (text.isEmpty && chip == null) return const SizedBox.shrink();
         return Column(
