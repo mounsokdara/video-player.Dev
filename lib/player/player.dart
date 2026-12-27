@@ -870,6 +870,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
   }
 
   void _flash(String text) {
+    if (!mounted) return;
     setState(() => overlay = text);
     overlayTimer?.cancel();
     overlayTimer = Timer(const Duration(milliseconds: 700), () {
@@ -1516,6 +1517,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
                     if (await Vibration.hasVibrator()) Vibration.vibrate(duration: 20);
                   } catch (_) {}
                 }
+                if (!mounted) return;
                 setState(() {});
               },
               onLongPressEnd: !g
@@ -2471,6 +2473,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
       await Permission.notification.request();
     } catch (_) {}
     await PlaybackSession.syncNotification(engine: vc, title: item.title, artist: item.folderName);
+    if (!mounted) return;
     setState(() {});
     _flash(on ? 'Background play on' : 'Background play off');
   }
@@ -2485,6 +2488,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
     } else {
       await AndroidBridge.setPipEnabled(on && playing);
     }
+    if (!mounted) return;
     _flash(on ? (playing ? 'PIP on' : 'PIP starts when a video is playing') : 'PIP off');
     setState(() {});
   }
