@@ -6,6 +6,7 @@
 - "File already exists" dialog: replace, skip or keep both, with apply to all conflicts
 - Confirmation before cancelling a copy or move
 - Licenses include the app and native libraries
+- Live Caption toggle in Accessibility, with a Download shortcut when no AI model is installed
 
 ## AI models
 - Asks before downloading the speech engine or a model; the engine can be skipped with Later when picking a model
@@ -24,6 +25,7 @@
 - Clipboard clears after paste
 - Keep both names a duplicate with a number in brackets, like video (1).mp4
 - Copy and paste in the same folder names the copy like video_copy(1).mp4
+- Snackbar when Caption preferences or folder access cannot be opened
 - File names limited to 255 bytes, with a counter in Rename
 - Network description lists every host
 - Version tag points at the released commit
@@ -43,3 +45,4 @@
 - Unreadable status bar icons on About and Equalizer
 - Same screen opening twice
 - Tap effects replaying, or drawn over controls
+- .tar.gz names split wrongly by Keep both and same folder copies

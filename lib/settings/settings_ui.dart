@@ -650,28 +650,44 @@ class _AccessSettingsState extends State<AccessSettings> {
       body: ListView(
         padding: EdgeInsets.only(bottom: insets.bottom + pad.bottom + 24),
         children: [
-          ListTile(
-            isThreeLine: true,
-            title: const Text('Live Caption'),
-            subtitle: const Text(
-              'An AI model running locally on your device transcribes familiar sounds into text.\n'
-              'The transcription speed depends on your hardware acceleration.',
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: ListTile(
+                    isThreeLine: true,
+                    leading: const Icon(Icons.closed_caption_outlined),
+                    title: const Text('Live Caption'),
+                    subtitle: const Text(
+                      'An AI model running locally on your device transcribes familiar sounds into text.\n'
+                      'The transcription speed depends on your hardware acceleration.',
+                    ),
+                    onTap: () async {
+                      final nav = Navigator.of(context);
+                      final opened = await AndroidBridge.openRoute('/live-caption');
+                      if (!opened) {
+                        await nav.push(MaterialPageRoute<void>(builder: (_) => const LiveCaptionPage()));
+                      }
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                ),
+                VerticalDivider(width: 1, indent: 12, endIndent: 12, color: Theme.of(context).colorScheme.outlineVariant),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Center(
+                    child: Switch(
+                      value: s.liveCaption,
+                      onChanged: (v) {
+                        set(() => s.liveCaption = v);
+                        if (v) unawaited(_warnIfNoModel());
+                      },
+                    ),
+                  ),
+                ),
+              ],
             ),
-            trailing: Switch(
-              value: s.liveCaption,
-              onChanged: (v) {
-                set(() => s.liveCaption = v);
-                if (v) unawaited(_warnIfNoModel());
-              },
-            ),
-            onTap: () async {
-              final nav = Navigator.of(context);
-              final opened = await AndroidBridge.openRoute('/live-caption');
-              if (!opened) {
-                await nav.push(MaterialPageRoute<void>(builder: (_) => const LiveCaptionPage()));
-              }
-              if (mounted) setState(() {});
-            },
           ),
           const Divider(height: 1),
           _h('Display filters'),
