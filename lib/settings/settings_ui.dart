@@ -655,14 +655,7 @@ class _AccessSettingsState extends State<AccessSettings> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: ListTile(
-                    isThreeLine: true,
-                    leading: const Icon(Icons.closed_caption_outlined),
-                    title: const Text('Live Caption'),
-                    subtitle: const Text(
-                      'An AI model running locally on your device transcribes familiar sounds into text.\n'
-                      'The transcription speed depends on your hardware acceleration.',
-                    ),
+                  child: InkWell(
                     onTap: () async {
                       final nav = Navigator.of(context);
                       final opened = await AndroidBridge.openRoute('/live-caption');
@@ -671,11 +664,35 @@ class _AccessSettingsState extends State<AccessSettings> {
                       }
                       if (mounted) setState(() {});
                     },
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.closed_caption_outlined),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Live Caption', style: Theme.of(context).textTheme.bodyLarge),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'An AI model running locally on your device transcribes familiar sounds into text.\n'
+                                  'The transcription speed depends on your hardware acceleration.',
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                VerticalDivider(width: 1, indent: 12, endIndent: 12, color: Theme.of(context).colorScheme.outlineVariant),
+                VerticalDivider(width: 1, indent: 14, endIndent: 14, color: Theme.of(context).colorScheme.outlineVariant),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Center(
                     child: Switch(
                       value: s.liveCaption,
