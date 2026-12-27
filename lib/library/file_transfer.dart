@@ -102,11 +102,23 @@ String? keepBothName(String dir, String name, {required bool isDir}) {
   return utf8Bytes(keepName) <= maxNameBytes ? keepName : null;
 }
 
+const _doubleExtensions = ['.tar.gz', '.tar.bz2', '.tar.xz', '.tar.zst', '.tar.lz', '.tar.lzma', '.tar.z'];
+
+(String, String) _splitName(String name, {required bool isDir}) {
+  if (isDir) return (name, '');
+  final lower = name.toLowerCase();
+  for (final ext in _doubleExtensions) {
+    if (lower.endsWith(ext) && name.length > ext.length) {
+      return (name.substring(0, name.length - ext.length), name.substring(name.length - ext.length));
+    }
+  }
+  return (p.basenameWithoutExtension(name), p.extension(name));
+}
+
 String uniqueDest(String dir, String name, {required bool isDir}) {
   var dest = p.join(dir, name);
   if (!_exists(dest)) return dest;
-  final stem = isDir ? name : p.basenameWithoutExtension(name);
-  final ext = isDir ? '' : p.extension(name);
+  final (stem, ext) = _splitName(name, isDir: isDir);
   var n = 1;
   while (true) {
     dest = p.join(dir, '$stem ($n)$ext');
@@ -117,8 +129,7 @@ String uniqueDest(String dir, String name, {required bool isDir}) {
 
 /// Name for a copy pasted into its own folder: clip_copy(1).mp4, or null when it would be over the byte limit.
 String? sameFolderCopyName(String dir, String name, {required bool isDir}) {
-  final stem = isDir ? name : p.basenameWithoutExtension(name);
-  final ext = isDir ? '' : p.extension(name);
+  final (stem, ext) = _splitName(name, isDir: isDir);
   var n = 1;
   while (_exists(p.join(dir, '${stem}_copy($n)$ext'))) {
     n++;

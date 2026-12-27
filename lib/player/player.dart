@@ -296,14 +296,17 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver, Si
 
   void _setPip(bool on) {
     if (on == _inPip) return;
-    setState(() => _inPip = on);
     if (on) {
+      final overlay = Navigator.of(context, rootNavigator: true).overlay;
+      if (overlay == null) return;
+      setState(() => _inPip = true);
       final entry = OverlayEntry(
         builder: (context) => Material(color: Colors.black, child: _pipStage(vc, MediaQuery.sizeOf(context))),
       );
       _pipEntry = entry;
-      Navigator.of(context, rootNavigator: true).overlay!.insert(entry);
+      overlay.insert(entry);
     } else {
+      setState(() => _inPip = false);
       _removePipEntry();
     }
   }

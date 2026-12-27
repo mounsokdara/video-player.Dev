@@ -1,4 +1,5 @@
 import 'package:video_player_app/core/reorder.dart';
+import 'package:video_player_app/core/slide_snackbar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -620,6 +621,19 @@ class AccessSettings extends StatefulWidget {
 }
 
 class _AccessSettingsState extends State<AccessSettings> {
+  Future<void> _warnIfNoModel() async {
+    final status = await AndroidBridge.liveCaptionStatus();
+    if (!mounted || status['ready'] == true) return;
+    SlideSnackBar.show(
+      context,
+      message: 'Live Caption is on, but no AI model is downloaded yet',
+      behavior: SnackBarBehavior.floating,
+      actionLabel: 'Download',
+      onActionPressed: () => AndroidBridge.openRoute('/live-caption/ai-model/download'),
+      duration: const Duration(seconds: 6),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = appSettings;
@@ -637,10 +651,19 @@ class _AccessSettingsState extends State<AccessSettings> {
         padding: EdgeInsets.only(bottom: insets.bottom + pad.bottom + 24),
         children: [
           ListTile(
-            leading: const Icon(Icons.closed_caption_outlined),
+            isThreeLine: true,
             title: const Text('Live Caption'),
-            subtitle: Text(s.liveCaption ? 'On' : 'Off'),
-            trailing: const Icon(Icons.chevron_right),
+            subtitle: const Text(
+              'An AI model running locally on your device transcribes familiar sounds into text.\n'
+              'The transcription speed depends on your hardware acceleration.',
+            ),
+            trailing: Switch(
+              value: s.liveCaption,
+              onChanged: (v) {
+                set(() => s.liveCaption = v);
+                if (v) unawaited(_warnIfNoModel());
+              },
+            ),
             onTap: () async {
               final nav = Navigator.of(context);
               final opened = await AndroidBridge.openRoute('/live-caption');

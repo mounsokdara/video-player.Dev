@@ -101,7 +101,12 @@ Future<void> showAccessFailed(BuildContext context, String action, String path) 
     message: 'There are no permissions to access the $path. If you think this file is not a system directory click here to allow access',
     behavior: SnackBarBehavior.floating,
     actionLabel: 'Allow',
-    onActionPressed: () => AndroidBridge.openFolderAccess(path),
+    onActionPressed: () async {
+      final opened = await AndroidBridge.openFolderAccess(path);
+      if (!opened && context.mounted) {
+        SlideSnackBar.show(context, message: 'Could not open the folder access screen', behavior: SnackBarBehavior.floating);
+      }
+    },
     duration: const Duration(seconds: 8),
   );
 }

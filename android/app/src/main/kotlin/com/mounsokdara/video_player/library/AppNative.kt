@@ -79,15 +79,17 @@ class AppNative(
                 return true
             }
             "openCaptionSettings" -> {
+                var opened = true
                 try {
                     activity.startActivity(Intent(Settings.ACTION_CAPTIONING_SETTINGS))
                 } catch (_: Exception) {
                     try {
                         activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     } catch (_: Exception) {
+                        opened = false
                     }
                 }
-                result.success(true)
+                result.success(opened)
                 return true
             }
             "captionStyle" -> {

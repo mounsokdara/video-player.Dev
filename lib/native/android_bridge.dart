@@ -60,10 +60,12 @@ class AndroidBridge {
     }
   }
 
-  static Future<void> openCaptionSettings() async {
+  static Future<bool> openCaptionSettings() async {
     try {
-      await _ch.invokeMethod<bool>('openCaptionSettings');
-    } catch (_) {}
+      return await _ch.invokeMethod<bool>('openCaptionSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<Map<String, dynamic>> captionStyle() async {
