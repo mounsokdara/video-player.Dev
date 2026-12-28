@@ -44,7 +44,7 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
 
   // One dialog at a time: close the progress dialog, ask about the conflict,
   // then bring the progress dialog back.
-  job.onConflict = (srcPath, destDir, isDir) async {
+  job.onConflict = (srcPath, destDir, isDir, label) async {
     final name = p.basename(srcPath);
     final canKeepBoth = keepBothName(destDir, name, isDir: isDir) != null;
     final reopen = !job.hidden.value;
@@ -56,7 +56,8 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
     var choice = const ConflictChoice(ConflictAction.cancel);
     while (context.mounted) {
       final destIsDir = FileSystemEntity.isDirectorySync(p.join(destDir, name));
-      choice = await askConflictDialog(context, name, isDir: isDir, destIsDir: destIsDir, canKeepBoth: canKeepBoth);
+      choice = await askConflictDialog(context, label,
+          cut: job.cut, isDir: isDir, destIsDir: destIsDir, canKeepBoth: canKeepBoth);
       if (choice.action != ConflictAction.cancel) break;
       if (!context.mounted || await confirmCancelProcess(context, job.cut)) break;
     }
@@ -134,13 +135,13 @@ Future<bool> confirmCancelProcess(BuildContext context, bool cut) async {
 Future<ConflictChoice> askConflictDialog(
   BuildContext context,
   String name, {
+  required bool cut,
   required bool isDir,
   required bool destIsDir,
   required bool canKeepBoth,
 }) async {
   // A file and a folder never replace each other.
   final canReplace = isDir == destIsDir;
-  final merge = isDir && destIsDir;
   var action = canReplace
       ? ConflictAction.replace
       : canKeepBoth
@@ -174,18 +175,14 @@ Future<ConflictChoice> askConflictDialog(
                   for (final (value, label, hint) in [
                     (
                       ConflictAction.replace,
-                      merge ? 'Merge folders' : 'Copy and replace',
-                      merge
-                          ? 'Files with the same name are replaced'
-                          : canReplace
-                              ? null
-                              : 'A file and a folder cannot replace each other',
+                      cut ? 'Move and replace' : 'Copy and replace',
+                      canReplace ? null : 'A file and a folder cannot replace each other',
                     ),
                     (ConflictAction.skip, isDir ? 'Skip this folder' : 'Skip this file', null),
                     (
                       ConflictAction.keepBoth,
-                      'Rename to keep both',
-                      canKeepBoth ? 'Saves automatically, e.g. name (1).mp4' : 'File name is too long to rename',
+                      cut ? 'Move but keep both files' : 'Copy but keep both files',
+                      canKeepBoth ? null : 'File name is too long to rename',
                     ),
                   ])
                     RadioListTile<ConflictAction>(

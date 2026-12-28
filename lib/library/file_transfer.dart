@@ -64,17 +64,17 @@ class PasteJob {
   final ValueNotifier<bool> hidden = ValueNotifier(false);
   bool keepAwake = false;
   /// Asks the user what to do when the destination already exists.
-  Future<ConflictChoice> Function(String srcPath, String dir, bool isDir)? onConflict;
+  Future<ConflictChoice> Function(String srcPath, String dir, bool isDir, String label)? onConflict;
   /// Called when a file is skipped because its keep-both name would not fit in 255 bytes.
   VoidCallback? onNameTooLong;
   /// Choice the user made with "Apply to subsequent conflicts".
   ConflictChoice? sticky;
   void cancel() => _cancelled = true;
 
-  Future<ConflictChoice> askConflict(String srcPath, String dir, bool isDir) async {
+  Future<ConflictChoice> askConflict(String srcPath, String dir, bool isDir, String label) async {
     final ask = onConflict;
     if (ask == null) return const ConflictChoice(ConflictAction.keepBoth);
-    return ask(srcPath, dir, isDir);
+    return ask(srcPath, dir, isDir, label);
   }
 }
 
@@ -159,8 +159,9 @@ Future<bool> dirIsWritable(String dir) async {
 }
 
 /// Copy, cut and paste rules:
-/// - A folder is always a folder. Folder onto folder merges them, even when the source is inside the destination.
-/// - A file replaces only a file. A file and a folder with one name are both left as they are.
+/// - A folder is always a folder. Folder onto folder merges them without asking, even when the source is inside
+///   the destination. Every file that clashes inside them is asked about on its own.
+/// - A file replaces only a file. A file and a folder with one name never replace each other.
 /// - Nothing is removed until what takes its place is complete, and no folder is deleted unless it is empty
 ///   or is this paste's own temporary copy.
 Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) async {
@@ -222,17 +223,20 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
     copied.add((src.path, dest));
   }
 
-  Future<void> copyDir(Directory src, String dest, int item, List<(String, String)> copied) async {
+  Future<void> copyDir(Directory src, String dest, int item, List<(String, String)> copied, String rel,
+      Set<String> skip) async {
     Directory(dest).createSync();
     // Listed up front, so the copy never walks into entries made while it runs.
     final entries = await src.list(followLinks: false).toList();
     for (final e in entries) {
       if (job.cancelled) throw const _Cancel();
       final target = p.join(dest, p.basename(e.path));
+      final sub = p.join(rel, p.basename(e.path));
+      if (skip.contains(sub)) continue;
       if (e is File) {
         await copyFile(e, target, item, copied);
       } else if (e is Directory) {
-        await copyDir(e, target, item, copied);
+        await copyDir(e, target, item, copied, sub, skip);
       }
     }
   }
@@ -261,7 +265,14 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
 
   /// Moves [from] to [to] by renaming, merging folders. Entries that cannot be placed stay where they are
   /// and are added to [left].
-  void place(String from, String to, List<(String, String)> placed, List<String> left) {
+  void place(String from, String to, List<(String, String)> placed, List<String> left, String rel,
+      Set<String> skip, Map<String, String> names) {
+    if (skip.contains(rel)) {
+      left.add(from);
+      return;
+    }
+    final newName = names[rel];
+    if (newName != null) to = p.join(p.dirname(to), newName);
     final old = typeOf(to);
     final fromDir = typeOf(from) == FileSystemEntityType.directory;
     if (old != FileSystemEntityType.notFound && fromDir != (old == FileSystemEntityType.directory)) {
@@ -271,7 +282,8 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
     }
     if (old == FileSystemEntityType.directory) {
       for (final e in Directory(from).listSync(followLinks: false)) {
-        place(e.path, p.join(to, p.basename(e.path)), placed, left);
+        final name = p.basename(e.path);
+        place(e.path, p.join(to, name), placed, left, p.join(rel, name), skip, names);
       }
       try {
         Directory(from).deleteSync(); // Only succeeds when empty.
@@ -305,6 +317,55 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       continue;
     }
     var dest = p.join(dir, p.basename(src));
+    // What the user chose for each clash, keyed by the path inside [src] ('' is [src] itself).
+    final skip = <String>{};
+    final names = <String, String>{};
+
+    /// Asks about every clash before anything is written.
+    Future<void> resolve(String from, String to, String rel) async {
+      if (job.cancelled) return;
+      // A cut takes the source away first, so its own entries are not in the way.
+      if (job.cut && under(src, to)) return;
+      final old = typeOf(to);
+      if (old == FileSystemEntityType.notFound) return;
+      final fromDir = typeOf(from) == FileSystemEntityType.directory;
+      final toDir = old == FileSystemEntityType.directory;
+      if (fromDir && toDir) {
+        for (final e in Directory(from).listSync(followLinks: false)) {
+          final name = p.basename(e.path);
+          await resolve(e.path, p.join(to, name), p.join(rel, name));
+        }
+        return;
+      }
+      final parent = p.dirname(to);
+      final label = p.join(p.basename(src), rel.isEmpty ? null : rel);
+      final choice = job.sticky ?? await job.askConflict(from, parent, fromDir, label);
+      if (choice.action == ConflictAction.cancel || job.cancelled) {
+        job.cancel();
+        return;
+      }
+      if (choice.applyToAll) job.sticky = ConflictChoice(choice.action, applyToAll: true);
+      if (choice.action == ConflictAction.replace && fromDir == toDir) return;
+      if (choice.action == ConflictAction.keepBoth) {
+        // A free name that no other entry coming from the same source folder uses.
+        final (stem, ext) = _splitName(p.basename(from), isDir: fromDir);
+        var n = 1;
+        String name;
+        do {
+          name = '$stem (${n++})$ext';
+        } while (_exists(p.join(parent, name)) || _exists(p.join(p.dirname(from), name)));
+        if (utf8Bytes(name) <= maxNameBytes) {
+          names[rel] = name;
+          return;
+        }
+        job.onNameTooLong?.call();
+      } else if (choice.action == ConflictAction.replace) {
+        result.clashed++;
+      }
+      skip.add(rel);
+      result.skipped++;
+    }
+
     if (!job.cut && p.equals(p.dirname(src), dir)) {
       // Pasting into the same folder never asks: the copy gets its own name.
       final copyName = sameFolderCopyName(dir, p.basename(src), isDir: isDir);
@@ -314,32 +375,18 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
         continue;
       }
       dest = p.join(dir, copyName);
-    } else if (_exists(dest)) {
-      final choice = job.sticky ?? await job.askConflict(src, dir, isDir);
-      if (choice.action == ConflictAction.cancel || job.cancelled) {
-        job.cancel();
-        break;
-      }
-      if (choice.applyToAll) job.sticky = ConflictChoice(choice.action, applyToAll: true);
-      if (choice.action == ConflictAction.skip) {
-        result.skipped++;
+    } else {
+      try {
+        await resolve(src, dest, '');
+      } catch (_) {
+        result.failed++;
+        result.failedPath ??= dir;
         continue;
       }
-      if (choice.action == ConflictAction.replace) {
-        if (isDir != (typeOf(dest) == FileSystemEntityType.directory)) {
-          result.clashed++;
-          continue;
-        }
-      } else {
-        // Keep both: save under a free name. A name over the byte limit is skipped.
-        final keepName = keepBothName(dir, p.basename(src), isDir: isDir);
-        if (keepName == null) {
-          job.onNameTooLong?.call();
-          result.skipped++;
-          continue;
-        }
-        dest = p.join(dir, keepName);
-      }
+      if (job.cancelled) break;
+      if (skip.contains('')) continue;
+      final newName = names.remove('');
+      if (newName != null) dest = p.join(dir, newName);
     }
     tick(p.basename(src), i + 1, force: true);
 
@@ -358,7 +405,7 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
         }
         var renamed = true;
         try {
-          place(from, dest, placed, left);
+          place(from, dest, placed, left, '', skip, names);
         } on FileSystemException {
           // Another volume cannot be renamed into: copy below. Anything else is a real failure.
           if (placed.isNotEmpty || from != src) rethrow;
@@ -385,28 +432,35 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       // Copy to a temporary name, and touch the destination only once the copy is complete.
       temp = p.join(dir, '.vp_paste_${DateTime.now().microsecondsSinceEpoch}_${serial++}');
       if (isDir) {
-        await copyDir(Directory(src), temp, i + 1, copied);
+        await copyDir(Directory(src), temp, i + 1, copied, '', skip);
       } else {
         await copyFile(File(src), temp, i + 1, copied);
       }
       if (job.cancelled) throw const _Cancel();
-      place(temp, dest, placed, left);
-      final arrived = [
-        for (final (from, to) in copied)
-          if (!left.any((l) => under(l, to))) (from, rebase(to, temp, dest)),
-      ];
+      // Skipped entries were never copied; [names] still applies inside the temporary copy.
+      place(temp, dest, placed, left, '', skip, names);
+      final arrived = <(String, String)>[];
+      for (final (from, to) in copied) {
+        if (left.any((l) => under(l, to))) continue;
+        for (final (a, b) in placed) {
+          if (under(a, to)) {
+            arrived.add((from, rebase(to, a, b)));
+            break;
+          }
+        }
+      }
       result.copiedFiles.addAll(arrived);
-      if (job.cut && left.isEmpty) {
-        // Delete exactly what was copied, then the folders that are now empty.
-        for (final (from, _) in copied) {
+      if (job.cut) {
+        // Delete exactly what arrived, then the folders that are now empty.
+        for (final (from, _) in arrived) {
           try {
             File(from).deleteSync();
           } catch (_) {}
         }
         if (isDir) _removeEmptyDirs(Directory(src));
-        result.moved.add((src, dest));
+        result.moved.addAll(arrived);
       }
-      if (left.isEmpty) result.completedSources.add(src);
+      if (left.isEmpty && skip.isEmpty) result.completedSources.add(src);
     } on _Cancel {
       break;
     } catch (_) {
