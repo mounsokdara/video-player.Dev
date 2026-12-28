@@ -158,6 +158,15 @@ Future<bool> dirIsWritable(String dir) async {
   }
 }
 
+Future<int> _fileCount(String path) async {
+  try {
+    if (!FileSystemEntity.isDirectorySync(path)) return 1;
+    return await Directory(path).list(recursive: true, followLinks: false).where((e) => e is File).length;
+  } catch (_) {
+    return 0;
+  }
+}
+
 /// Copy, cut and paste rules:
 /// - A folder is always a folder. Folder onto folder merges them without asking, even when the source is inside
 ///   the destination. Every file that clashes inside them is asked about on its own.
@@ -169,8 +178,12 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
   final result = PasteResult();
   final totals = <String, int>{};
   var total = 0;
+  // Files in the whole paste, and how many have been reached. Neither restarts after a question.
+  var files = 0;
+  var reached = 0;
   for (final s in sources) {
     if (job.cancelled) break;
+    files += await _fileCount(s);
     totals[s] = await _sizeOf(s);
     total += totals[s]!;
   }
@@ -179,7 +192,7 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
   var serial = 0;
   final clock = Stopwatch()..start();
 
-  void tick(String name, int item, {bool force = false}) {
+  void tick(String name, {bool force = false}) {
     if (!force && clock.elapsedMilliseconds - lastTick < 100) return;
     lastTick = clock.elapsedMilliseconds;
     final ms = clock.elapsedMilliseconds.clamp(1, 1 << 30);
@@ -188,8 +201,8 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       name: name,
       done: done,
       total: total,
-      item: item,
-      items: sources.length,
+      item: reached,
+      items: files,
       elapsedMs: ms,
       bytesPerSec: bps,
     );
@@ -197,7 +210,7 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
 
   FileSystemEntityType typeOf(String path) => FileSystemEntity.typeSync(path, followLinks: false);
 
-  Future<void> copyFile(File src, String dest, int item, List<(String, String)> copied) async {
+  Future<void> copyFile(File src, String dest, List<(String, String)> copied) async {
     final out = File(dest).openWrite();
     // A failed open is reported through flush/close below; keep it from also escaping as an unhandled error.
     unawaited(out.done.then<void>((_) {}, onError: (Object _) {}));
@@ -212,7 +225,7 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
           await out.flush();
           sinceFlush = 0;
         }
-        tick(p.basename(src.path), item);
+        tick(p.basename(src.path));
       }
       await out.flush();
     } finally {
@@ -224,7 +237,7 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
     copied.add((src.path, dest));
   }
 
-  Future<void> copyDir(Directory src, String dest, int item, List<(String, String)> copied) async {
+  Future<void> copyDir(Directory src, String dest, List<(String, String)> copied) async {
     Directory(dest).createSync();
     // Listed up front, so the copy never walks into entries made while it runs.
     final entries = await src.list(followLinks: false).toList();
@@ -232,9 +245,9 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       if (job.cancelled) throw const _Cancel();
       final target = p.join(dest, p.basename(e.path));
       if (e is File) {
-        await copyFile(e, target, item, copied);
+        await copyFile(e, target, copied);
       } else if (e is Directory) {
-        await copyDir(e, target, item, copied);
+        await copyDir(e, target, copied);
       }
     }
   }
@@ -363,18 +376,22 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
           leftBehind++;
           result.skipped++;
           if (!counted) done += await _sizeOf(from);
+          reached += await _fileCount(from);
           return;
         }
         to = p.join(parent, name);
       }
 
-      tick(p.basename(from), i + 1, force: true);
+      if (!fromDir) reached++;
+      tick(p.basename(from), force: true);
       if (move) {
         final size = counted ? 0 : await _sizeOf(from);
+        final inside = fromDir ? await _fileCount(from) : 0;
         try {
           // A file renamed over a file replaces it in one step, so the old file is never missing.
           renameEntry(from, to);
           done += size;
+          reached += inside;
           record(origin, to);
           return;
         } on FileSystemException {
@@ -388,7 +405,7 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       // The destination is touched only once the copy is complete.
       final temp = tempIn(p.dirname(to));
       try {
-        await copyFile(File(from), temp, i + 1, []);
+        await copyFile(File(from), temp, []);
         File(temp).renameSync(to);
       } finally {
         discard(temp);
@@ -416,7 +433,7 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
           Directory(src).renameSync(from);
         } else {
           temp = tempIn(dir);
-          await copyDir(Directory(src), temp, i + 1, []);
+          await copyDir(Directory(src), temp, []);
           from = temp;
           move = true;
           counted = true;
@@ -439,6 +456,6 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
     }
   }
   result.cancelled = job.cancelled;
-  tick('', sources.length, force: true);
+  tick('', force: true);
   return result;
 }
