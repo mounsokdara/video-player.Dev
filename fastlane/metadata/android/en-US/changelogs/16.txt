@@ -8,7 +8,4 @@
 • Clickable links, formatted changelog
 • Clipboard clears after paste
 • 255-byte file name limit
-• Reversible floating mini player
-• Clear message for unsupported files
-• Fixed button editor crash
-• Fixed bars hiding over equalizer
+• 4-more change log details please read: github.com/mounsokdara/video-player/releases/tag/v1.0.7 due to fdroid change log limit
