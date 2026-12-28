@@ -650,61 +650,23 @@ class _AccessSettingsState extends State<AccessSettings> {
       body: ListView(
         padding: EdgeInsets.only(bottom: insets.bottom + pad.bottom + 24),
         children: [
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () async {
-                      final nav = Navigator.of(context);
-                      final opened = await AndroidBridge.openRoute('/live-caption');
-                      if (!opened) {
-                        await nav.push(MaterialPageRoute<void>(builder: (_) => const LiveCaptionPage()));
-                      }
-                      if (mounted) setState(() {});
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.closed_caption_outlined),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Live Caption', style: Theme.of(context).textTheme.bodyLarge),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'An AI model running locally on your device transcribes familiar sounds into text.\n'
-                                  'The transcription speed depends on your hardware acceleration.',
-                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                VerticalDivider(width: 1, indent: 14, endIndent: 14, color: Theme.of(context).colorScheme.outlineVariant),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    child: Switch(
-                      value: s.liveCaption,
-                      onChanged: (v) {
-                        set(() => s.liveCaption = v);
-                        if (v) unawaited(_warnIfNoModel());
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          SplitSwitchTile(
+            icon: Icons.closed_caption_outlined,
+            title: 'Live Caption',
+            description: AppSettings.liveCaptionDescription,
+            value: s.liveCaption,
+            onOpen: () async {
+              final nav = Navigator.of(context);
+              final opened = await AndroidBridge.openRoute('/live-caption');
+              if (!opened) {
+                await nav.push(MaterialPageRoute<void>(builder: (_) => const LiveCaptionPage()));
+              }
+              if (mounted) setState(() {});
+            },
+            onChanged: (v) {
+              set(() => s.liveCaption = v);
+              if (v) unawaited(_warnIfNoModel());
+            },
           ),
           const Divider(height: 1),
           _h('Display filters'),

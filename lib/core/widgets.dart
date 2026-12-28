@@ -916,3 +916,66 @@ Future<void> openPage(BuildContext context, String route, Widget Function() fall
   if (!context.mounted) return;
   await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => fallback()));
 }
+
+
+class SplitSwitchTile extends StatelessWidget {
+  const SplitSwitchTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.value,
+    required this.onOpen,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final bool value;
+  final VoidCallback onOpen;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: onOpen,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(icon, color: scheme.onSurface),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: theme.textTheme.bodyLarge?.copyWith(color: scheme.onSurface)),
+                          const SizedBox(height: 4),
+                          Text(description, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          VerticalDivider(width: 1, thickness: 1, indent: 14, endIndent: 14, color: scheme.outlineVariant),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Center(child: Switch(value: value, onChanged: onChanged)),
+          ),
+        ],
+      ),
+    );
+  }
+}
