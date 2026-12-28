@@ -1,6 +1,7 @@
 • Warning before deleting a whole storage
 • "Skip mounted" leaves storage roots out
 • "File already exists": replace, skip, keep both
+• Same-name folders are merged
 • Import and manage AI models
 • Asks before AI downloads
 • One window for videos from other apps
