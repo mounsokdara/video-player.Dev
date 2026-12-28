@@ -420,7 +420,16 @@ class _GeneralSettingsState extends State<GeneralSettings> {
           SwitchListTile(title: const Text('Remember playback progress'), value: s.rememberPlayback, onChanged: (v) => set(() => s.rememberPlayback = v)),
           ListTile(
             title: const Text('Clear resume history'),
-            onTap: () => set(() => s.resumeMap.clear()),
+            onTap: () {
+              final empty = s.resumeMap.isEmpty;
+              set(() => s.resumeMap.clear());
+              SlideSnackBar.show(
+                context,
+                message: empty ? 'Resume history is already empty' : 'Resume history cleared',
+                behavior: SnackBarBehavior.floating,
+                duration: const Duration(seconds: 2),
+              );
+            },
           ),
           ListTile(
             title: const Text('App permissions'),

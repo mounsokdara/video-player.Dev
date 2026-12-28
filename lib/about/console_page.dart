@@ -57,6 +57,8 @@ class _ConsolePageState extends State<ConsolePage> {
     DeveloperLog.clear();
     await Future<void>.delayed(const Duration(milliseconds: 150));
     await _refresh();
+    if (!mounted) return;
+    SlideSnackBar.show(context, message: 'Log cleared', behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2));
   }
 
   @override
