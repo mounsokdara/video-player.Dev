@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -54,7 +55,8 @@ Future<PasteResult> pasteWithProgress(BuildContext context, String dir) async {
     }
     var choice = const ConflictChoice(ConflictAction.cancel);
     while (context.mounted) {
-      choice = await askConflictDialog(context, name, canKeepBoth: canKeepBoth);
+      final destIsDir = FileSystemEntity.isDirectorySync(p.join(destDir, name));
+      choice = await askConflictDialog(context, name, isDir: isDir, destIsDir: destIsDir, canKeepBoth: canKeepBoth);
       if (choice.action != ConflictAction.cancel) break;
       if (!context.mounted || await confirmCancelProcess(context, job.cut)) break;
     }
@@ -119,7 +121,7 @@ Future<bool> confirmCancelProcess(BuildContext context, bool cut) async {
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
       title: Text(cut ? 'Cancel moving?' : 'Cancel copying?'),
-      content: const Text('Files that are already finished stay in the destination. The file in progress is removed.'),
+      content: const Text('Items that are already finished stay in the destination. The item in progress is not added.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
         TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
@@ -129,9 +131,21 @@ Future<bool> confirmCancelProcess(BuildContext context, bool cut) async {
   return yes ?? false;
 }
 
-Future<ConflictChoice> askConflictDialog(BuildContext context, String name, {required bool canKeepBoth}) async {
-  // A name too long to keep both starts on skip.
-  var action = canKeepBoth ? ConflictAction.replace : ConflictAction.skip;
+Future<ConflictChoice> askConflictDialog(
+  BuildContext context,
+  String name, {
+  required bool isDir,
+  required bool destIsDir,
+  required bool canKeepBoth,
+}) async {
+  // A file and a folder never replace each other.
+  final canReplace = isDir == destIsDir;
+  final merge = isDir && destIsDir;
+  var action = canReplace
+      ? ConflictAction.replace
+      : canKeepBoth
+          ? ConflictAction.keepBoth
+          : ConflictAction.skip;
   var applyAll = false;
   final scroll = ScrollController();
   final res = await showDialog<ConflictChoice>(
@@ -140,7 +154,7 @@ Future<ConflictChoice> askConflictDialog(BuildContext context, String name, {req
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-        title: const Text('File already exists'),
+        title: Text(destIsDir ? 'Folder already exists' : 'File already exists'),
         // Title and buttons stay put; the choices scroll when the screen is short.
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400, maxHeight: 360),
@@ -158,11 +172,19 @@ Future<ConflictChoice> askConflictDialog(BuildContext context, String name, {req
                   Text(name, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
                   for (final (value, label, hint) in [
-                    (ConflictAction.replace, 'Copy and replace', null),
-                    (ConflictAction.skip, 'Skip this file', null),
+                    (
+                      ConflictAction.replace,
+                      merge ? 'Merge folders' : 'Copy and replace',
+                      merge
+                          ? 'Files with the same name are replaced'
+                          : canReplace
+                              ? null
+                              : 'A file and a folder cannot replace each other',
+                    ),
+                    (ConflictAction.skip, isDir ? 'Skip this folder' : 'Skip this file', null),
                     (
                       ConflictAction.keepBoth,
-                      'Rename to keep both file',
+                      'Rename to keep both',
                       canKeepBoth ? 'Saves automatically, e.g. name (1).mp4' : 'File name is too long to rename',
                     ),
                   ])
@@ -173,7 +195,9 @@ Future<ConflictChoice> askConflictDialog(BuildContext context, String name, {req
                       subtitle: hint == null ? null : Text(hint),
                       value: value,
                       groupValue: action,
-                      onChanged: value == ConflictAction.keepBoth && !canKeepBoth ? null : (v) => setLocal(() => action = v!),
+                      onChanged: (value == ConflictAction.keepBoth && !canKeepBoth) || (value == ConflictAction.replace && !canReplace)
+                          ? null
+                          : (v) => setLocal(() => action = v!),
                     ),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -276,7 +300,7 @@ class _PasteDialogState extends State<_PasteDialog> {
       return AlertDialog(
         title: Text(job.cut ? 'Cancel moving?' : 'Cancel copying?'),
         content: Text(
-          'Files that are already finished stay in the destination. The file in progress is removed.',
+          'Items that are already finished stay in the destination. The item in progress is not added.',
           style: TextStyle(color: cs.onSurfaceVariant),
         ),
         actions: [
