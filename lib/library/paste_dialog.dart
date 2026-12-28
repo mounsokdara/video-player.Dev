@@ -122,7 +122,7 @@ Future<bool> confirmCancelProcess(BuildContext context, bool cut) async {
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
       title: Text(cut ? 'Cancel moving?' : 'Cancel copying?'),
-      content: const Text('Items that are already finished stay in the destination. The item in progress is not added.'),
+      content: const Text('Files that are already finished stay in the destination. The file in progress is removed.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
         TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
@@ -298,7 +298,7 @@ class _PasteDialogState extends State<_PasteDialog> {
       return AlertDialog(
         title: Text(job.cut ? 'Cancel moving?' : 'Cancel copying?'),
         content: Text(
-          'Items that are already finished stay in the destination. The item in progress is not added.',
+          'Files that are already finished stay in the destination. The file in progress is removed.',
           style: TextStyle(color: cs.onSurfaceVariant),
         ),
         actions: [

@@ -162,6 +162,7 @@ Future<bool> dirIsWritable(String dir) async {
 /// - A folder is always a folder. Folder onto folder merges them without asking, even when the source is inside
 ///   the destination. Every file that clashes inside them is asked about on its own.
 /// - A file replaces only a file. A file and a folder with one name never replace each other.
+/// - One entry at a time: each answer is carried out before the next question.
 /// - Nothing is removed until what takes its place is complete, and no folder is deleted unless it is empty
 ///   or is this paste's own temporary copy.
 Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) async {
@@ -223,20 +224,17 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
     copied.add((src.path, dest));
   }
 
-  Future<void> copyDir(Directory src, String dest, int item, List<(String, String)> copied, String rel,
-      Set<String> skip) async {
+  Future<void> copyDir(Directory src, String dest, int item, List<(String, String)> copied) async {
     Directory(dest).createSync();
     // Listed up front, so the copy never walks into entries made while it runs.
     final entries = await src.list(followLinks: false).toList();
     for (final e in entries) {
       if (job.cancelled) throw const _Cancel();
       final target = p.join(dest, p.basename(e.path));
-      final sub = p.join(rel, p.basename(e.path));
-      if (skip.contains(sub)) continue;
       if (e is File) {
         await copyFile(e, target, item, copied);
       } else if (e is Directory) {
-        await copyDir(e, target, item, copied, sub, skip);
+        await copyDir(e, target, item, copied);
       }
     }
   }
@@ -252,6 +250,8 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
     } catch (_) {}
   }
 
+  String tempIn(String parent) => p.join(parent, '.vp_paste_${DateTime.now().microsecondsSinceEpoch}_${serial++}');
+
   void renameEntry(String from, String to) {
     switch (typeOf(from)) {
       case FileSystemEntityType.directory:
@@ -262,41 +262,6 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
         File(from).renameSync(to);
     }
   }
-
-  /// Moves [from] to [to] by renaming, merging folders. Entries that cannot be placed stay where they are
-  /// and are added to [left].
-  void place(String from, String to, List<(String, String)> placed, List<String> left, String rel,
-      Set<String> skip, Map<String, String> names) {
-    if (skip.contains(rel)) {
-      left.add(from);
-      return;
-    }
-    final newName = names[rel];
-    if (newName != null) to = p.join(p.dirname(to), newName);
-    final old = typeOf(to);
-    final fromDir = typeOf(from) == FileSystemEntityType.directory;
-    if (old != FileSystemEntityType.notFound && fromDir != (old == FileSystemEntityType.directory)) {
-      result.clashed++;
-      left.add(from);
-      return;
-    }
-    if (old == FileSystemEntityType.directory) {
-      for (final e in Directory(from).listSync(followLinks: false)) {
-        final name = p.basename(e.path);
-        place(e.path, p.join(to, name), placed, left, p.join(rel, name), skip, names);
-      }
-      try {
-        Directory(from).deleteSync(); // Only succeeds when empty.
-      } catch (_) {}
-      return;
-    }
-    // A file renamed over a file replaces it in one step, so the old file is never missing.
-    renameEntry(from, to);
-    placed.add((from, to));
-  }
-
-  bool under(String root, String path) => path == root || p.isWithin(root, path);
-  String rebase(String path, String from, String to) => to + path.substring(from.length);
 
   for (var i = 0; i < sources.length; i++) {
     if (job.cancelled) break;
@@ -317,55 +282,6 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       continue;
     }
     var dest = p.join(dir, p.basename(src));
-    // What the user chose for each clash, keyed by the path inside [src] ('' is [src] itself).
-    final skip = <String>{};
-    final names = <String, String>{};
-
-    /// Asks about every clash before anything is written.
-    Future<void> resolve(String from, String to, String rel) async {
-      if (job.cancelled) return;
-      // A cut takes the source away first, so its own entries are not in the way.
-      if (job.cut && under(src, to)) return;
-      final old = typeOf(to);
-      if (old == FileSystemEntityType.notFound) return;
-      final fromDir = typeOf(from) == FileSystemEntityType.directory;
-      final toDir = old == FileSystemEntityType.directory;
-      if (fromDir && toDir) {
-        for (final e in Directory(from).listSync(followLinks: false)) {
-          final name = p.basename(e.path);
-          await resolve(e.path, p.join(to, name), p.join(rel, name));
-        }
-        return;
-      }
-      final parent = p.dirname(to);
-      final label = p.join(p.basename(src), rel.isEmpty ? null : rel);
-      final choice = job.sticky ?? await job.askConflict(from, parent, fromDir, label);
-      if (choice.action == ConflictAction.cancel || job.cancelled) {
-        job.cancel();
-        return;
-      }
-      if (choice.applyToAll) job.sticky = ConflictChoice(choice.action, applyToAll: true);
-      if (choice.action == ConflictAction.replace && fromDir == toDir) return;
-      if (choice.action == ConflictAction.keepBoth) {
-        // A free name that no other entry coming from the same source folder uses.
-        final (stem, ext) = _splitName(p.basename(from), isDir: fromDir);
-        var n = 1;
-        String name;
-        do {
-          name = '$stem (${n++})$ext';
-        } while (_exists(p.join(parent, name)) || _exists(p.join(p.dirname(from), name)));
-        if (utf8Bytes(name) <= maxNameBytes) {
-          names[rel] = name;
-          return;
-        }
-        job.onNameTooLong?.call();
-      } else if (choice.action == ConflictAction.replace) {
-        result.clashed++;
-      }
-      skip.add(rel);
-      result.skipped++;
-    }
-
     if (!job.cut && p.equals(p.dirname(src), dir)) {
       // Pasting into the same folder never asks: the copy gets its own name.
       final copyName = sameFolderCopyName(dir, p.basename(src), isDir: isDir);
@@ -375,92 +291,139 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
         continue;
       }
       dest = p.join(dir, copyName);
-    } else {
-      try {
-        await resolve(src, dest, '');
-      } catch (_) {
-        result.failed++;
-        result.failedPath ??= dir;
-        continue;
-      }
-      if (job.cancelled) break;
-      if (skip.contains('')) continue;
-      final newName = names.remove('');
-      if (newName != null) dest = p.join(dir, newName);
     }
-    tick(p.basename(src), i + 1, force: true);
 
-    final placed = <(String, String)>[];
-    final left = <String>[];
-    final copied = <(String, String)>[];
-    String? temp;
-    try {
+    var leftBehind = 0;
+    // True once a nested copy has been read in full, so its bytes are not counted twice.
+    var counted = false;
+
+    void record(String origin, String to) {
       if (job.cut) {
-        var from = src;
-        // Merging a folder into one that holds it: step it out first, so it never merges into itself.
-        // The name is visible, so nothing is hidden if the app is killed here.
-        if (isDir && p.isWithin(dest, src)) {
-          from = uniqueDest(dir, p.basename(src), isDir: true);
-          Directory(src).renameSync(from);
+        result.moved.add((origin, to));
+      } else if (FileSystemEntity.isDirectorySync(to)) {
+        for (final e in Directory(to).listSync(recursive: true, followLinks: false)) {
+          if (e is File) result.copiedFiles.add((p.join(origin, p.relative(e.path, from: to)), e.path));
         }
-        var renamed = true;
-        try {
-          place(from, dest, placed, left, '', skip, names);
-        } on FileSystemException {
-          // Another volume cannot be renamed into: copy below. Anything else is a real failure.
-          if (placed.isNotEmpty || from != src) rethrow;
-          renamed = false;
-        } finally {
-          // Report every entry under its original path, and put back what could not be merged.
-          for (var k = 0; k < placed.length; k++) {
-            placed[k] = (rebase(placed[k].$1, from, src), placed[k].$2);
-          }
-          result.moved.addAll(placed);
-          if (from != src && typeOf(from) != FileSystemEntityType.notFound && !_exists(src)) {
-            Directory(p.dirname(src)).createSync(recursive: true);
-            Directory(from).renameSync(src);
-          }
-        }
-        if (renamed) {
-          done += totals[src] ?? 0;
-          if (left.isEmpty) result.completedSources.add(src);
-          tick(p.basename(src), i + 1, force: true);
-          continue;
-        }
-      }
-
-      // Copy to a temporary name, and touch the destination only once the copy is complete.
-      temp = p.join(dir, '.vp_paste_${DateTime.now().microsecondsSinceEpoch}_${serial++}');
-      if (isDir) {
-        await copyDir(Directory(src), temp, i + 1, copied, '', skip);
       } else {
-        await copyFile(File(src), temp, i + 1, copied);
+        result.copiedFiles.add((origin, to));
       }
+    }
+
+    /// Handles one entry completely before looking at the next: ask if it clashes, then copy or move it.
+    /// [move] takes [from] away, [origin] is the path the user picked it by.
+    Future<void> walk(String from, String to, String rel, String origin, bool move) async {
       if (job.cancelled) throw const _Cancel();
-      // Skipped entries were never copied; [names] still applies inside the temporary copy.
-      place(temp, dest, placed, left, '', skip, names);
-      final arrived = <(String, String)>[];
-      for (final (from, to) in copied) {
-        if (left.any((l) => under(l, to))) continue;
-        for (final (a, b) in placed) {
-          if (under(a, to)) {
-            arrived.add((from, rebase(to, a, b)));
-            break;
-          }
+      final type = typeOf(from);
+      if (type == FileSystemEntityType.link && !move) return;
+      final fromDir = type == FileSystemEntityType.directory;
+      final old = typeOf(to);
+      final toDir = old == FileSystemEntityType.directory;
+
+      Future<void> children() async {
+        final entries = Directory(from).listSync(followLinks: false)..sort((a, b) => a.path.compareTo(b.path));
+        for (final e in entries) {
+          final name = p.basename(e.path);
+          await walk(e.path, p.join(to, name), p.join(rel, name), p.join(origin, name), move);
         }
-      }
-      result.copiedFiles.addAll(arrived);
-      if (job.cut) {
-        // Delete exactly what arrived, then the folders that are now empty.
-        for (final (from, _) in arrived) {
+        if (move) {
           try {
-            File(from).deleteSync();
+            Directory(from).deleteSync(); // Only succeeds when empty.
           } catch (_) {}
         }
-        if (isDir) _removeEmptyDirs(Directory(src));
-        result.moved.addAll(arrived);
       }
-      if (left.isEmpty && skip.isEmpty) result.completedSources.add(src);
+
+      if (fromDir && toDir) return children();
+
+      if (old != FileSystemEntityType.notFound) {
+        final parent = p.dirname(to);
+        final choice = job.sticky ?? await job.askConflict(from, parent, fromDir, p.join(p.basename(src), rel.isEmpty ? null : rel));
+        if (choice.action == ConflictAction.cancel || job.cancelled) {
+          job.cancel();
+          throw const _Cancel();
+        }
+        if (choice.applyToAll) job.sticky = ConflictChoice(choice.action, applyToAll: true);
+        String? name;
+        if (choice.action == ConflictAction.replace && fromDir == toDir) {
+          name = p.basename(to);
+        } else if (choice.action == ConflictAction.replace) {
+          result.clashed++;
+        } else if (choice.action == ConflictAction.keepBoth) {
+          // A free name that no other entry coming from the same source folder uses.
+          final (stem, ext) = _splitName(p.basename(to), isDir: fromDir);
+          var n = 1;
+          do {
+            name = '$stem (${n++})$ext';
+          } while (_exists(p.join(parent, name)) || _exists(p.join(p.dirname(from), name)));
+          if (utf8Bytes(name) > maxNameBytes) {
+            job.onNameTooLong?.call();
+            name = null;
+          }
+        }
+        if (name == null) {
+          leftBehind++;
+          result.skipped++;
+          if (!counted) done += await _sizeOf(from);
+          return;
+        }
+        to = p.join(parent, name);
+      }
+
+      tick(p.basename(from), i + 1, force: true);
+      if (move) {
+        final size = counted ? 0 : await _sizeOf(from);
+        try {
+          // A file renamed over a file replaces it in one step, so the old file is never missing.
+          renameEntry(from, to);
+          done += size;
+          record(origin, to);
+          return;
+        } on FileSystemException {
+          // Another volume cannot be renamed into: copy below.
+        }
+      }
+      if (fromDir) {
+        Directory(to).createSync();
+        return children();
+      }
+      // The destination is touched only once the copy is complete.
+      final temp = tempIn(p.dirname(to));
+      try {
+        await copyFile(File(from), temp, i + 1, []);
+        File(temp).renameSync(to);
+      } finally {
+        discard(temp);
+      }
+      if (move) {
+        try {
+          File(from).deleteSync();
+        } catch (_) {
+          leftBehind++;
+        }
+      }
+      record(origin, to);
+    }
+
+    var from = src;
+    var move = job.cut;
+    String? temp;
+    try {
+      // Only a folder holding its own name again (T/T/T) would be written into while it is read.
+      // Step it out of the way first: a cut renames it, a copy reads it into a temporary folder.
+      if (isDir && p.isWithin(dest, src) && _exists(p.join(src, p.relative(src, from: dest)))) {
+        if (job.cut) {
+          // A visible name, so nothing is hidden if the app is killed here.
+          from = uniqueDest(dir, p.basename(src), isDir: true);
+          Directory(src).renameSync(from);
+        } else {
+          temp = tempIn(dir);
+          await copyDir(Directory(src), temp, i + 1, []);
+          from = temp;
+          move = true;
+          counted = true;
+        }
+      }
+      await walk(from, dest, '', src, move);
+      if (leftBehind == 0) result.completedSources.add(src);
     } on _Cancel {
       break;
     } catch (_) {
@@ -468,18 +431,14 @@ Future<PasteResult> transferAll(List<String> sources, String dir, PasteJob job) 
       result.failedPath ??= dir;
     } finally {
       if (temp != null) discard(temp);
+      // Put back what was left in a folder that was stepped out.
+      if (job.cut && from != src && typeOf(from) != FileSystemEntityType.notFound && !_exists(src)) {
+        Directory(p.dirname(src)).createSync(recursive: true);
+        Directory(from).renameSync(src);
+      }
     }
   }
   result.cancelled = job.cancelled;
   tick('', sources.length, force: true);
   return result;
-}
-
-void _removeEmptyDirs(Directory dir) {
-  try {
-    for (final e in dir.listSync(followLinks: false)) {
-      if (e is Directory) _removeEmptyDirs(e);
-    }
-    dir.deleteSync();
-  } catch (_) {}
 }

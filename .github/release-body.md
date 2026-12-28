@@ -4,7 +4,7 @@
 - Warning before deleting a whole storage. Continue unlocks 5 seconds after ticking "I know what im doing"; video files only is the default
 - "Skip mounted" leaves internal and mounted storage out, and deletes the other selected items
 - "File already exists" dialog: replace, skip or keep both (like video (1).mp4), with apply to all conflicts
-- Folders with the same name are merged, and only the files that clash are asked about
+- Copy and cut reworked. Before, pasting onto an existing name always made a "_copy" duplicate, folders included, with no choice. Now same-name folders merge and each clashing file is handled right after you answer
 - Confirmation before cancelling a copy or move
 - Licenses include the app and native libraries
 - Live Caption toggle in Accessibility, with a Download shortcut when no AI model is installed
