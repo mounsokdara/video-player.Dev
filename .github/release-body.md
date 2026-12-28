@@ -12,7 +12,7 @@
 - Asks before downloading the speech engine or a model; the engine can be skipped with Later when picking a model
 - The speech engine is native code from github.com, not built or reviewed by F-Droid. Whisper models come from huggingface.co
 - Import a folder (up to 3 subfolders deep), replace or rename duplicates
-- Set default, export, delete and rename imported models
+- Export, delete and rename imported models, or set one as default from the model list
 - Model list is kept in app data
 - "AI model needed" opens the Download screen
 
@@ -22,9 +22,9 @@
 - Floating mini player can be reversed mid-animation
 - Skeleton loading in the mini player and Changelog
 - Clickable links; Markdown in changelog and licenses
-- Clipboard clears after paste
+- The clipboard is also cleared after a cancelled paste
 - Keep both names a duplicate with a number in brackets, like video (1).mp4
-- Copy and paste in the same folder names the copy like video_copy(1).mp4
+- Copy and paste in the same folder names the copy like video_copy(1).mp4, it was video_copy.mp4
 - Snackbar when Caption preferences or folder access cannot be opened, and when resume history, the console log or the Caption cache is cleared
 - Captions match your Android Caption preferences more closely: size, font family and a background behind each line
 - File names limited to 255 bytes, with a counter in Rename

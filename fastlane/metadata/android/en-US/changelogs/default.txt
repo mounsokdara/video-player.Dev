@@ -6,9 +6,8 @@
 • One window for videos from other apps
 • PiP previous, play/pause, next
 • Clickable links, formatted changelog
-• Clipboard clears after paste
 • 255-byte file name limit
 • Reversible floating mini player
-• Clear message for unsupported files
+• AVI and FLV no longer marked deleted
 • Fixed button editor crash
 • Fixed bars hiding over equalizer
