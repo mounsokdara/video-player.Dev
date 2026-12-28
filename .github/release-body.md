@@ -26,6 +26,7 @@
 - Keep both names a duplicate with a number in brackets, like video (1).mp4
 - Copy and paste in the same folder names the copy like video_copy(1).mp4
 - Snackbar when Caption preferences or folder access cannot be opened
+- Captions follow your Android Caption preferences for size, colors, window and edge style
 - File names limited to 255 bytes, with a counter in Rename
 - Network description lists every host
 - Version tag points at the released commit
