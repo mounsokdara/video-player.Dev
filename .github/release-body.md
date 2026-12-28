@@ -25,8 +25,8 @@
 - Clipboard clears after paste
 - Keep both names a duplicate with a number in brackets, like video (1).mp4
 - Copy and paste in the same folder names the copy like video_copy(1).mp4
-- Snackbar when Caption preferences or folder access cannot be opened
-- Captions follow your Android Caption preferences for size, font family, colors, window and edge style
+- Snackbar when Caption preferences or folder access cannot be opened, and when resume history, the console log or the Caption cache is cleared
+- Captions match your Android Caption preferences more closely: size, font family and a background behind each line
 - File names limited to 255 bytes, with a counter in Rename
 - Network description lists every host
 - Version tag points at the released commit
@@ -46,4 +46,4 @@
 - Unreadable status bar icons on About and Equalizer
 - Same screen opening twice
 - Tap effects replaying, or drawn over controls
-- .tar.gz names split wrongly by Keep both and same folder copies
+- .tar.gz copies were named like a.tar_copy.gz
