@@ -96,8 +96,14 @@ class AppNative(
                 val cm = activity.getSystemService(Context.CAPTIONING_SERVICE) as CaptioningManager
                 val s = cm.userStyle
                 val face = s.typeface
+                val family = try {
+                    Settings.Secure.getString(activity.contentResolver, "accessibility_captioning_typeface")
+                } catch (_: Exception) {
+                    null
+                }
                 result.success(
                     mapOf(
+                        "family" to family,
                         "fontScale" to cm.fontScale.toDouble(),
                         "foreground" to s.foregroundColor,
                         "background" to s.backgroundColor,

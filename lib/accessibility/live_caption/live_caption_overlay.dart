@@ -142,6 +142,7 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> with WidgetsBin
     final edge = style.edgeColor ?? Colors.black;
     final lineBackground = Paint()..color = style.background ?? Colors.black;
     final base = TextStyle(
+      fontFamily: style.family,
       fontSize: size,
       height: 1.2,
       fontWeight: style.bold ? FontWeight.w700 : FontWeight.w400,
