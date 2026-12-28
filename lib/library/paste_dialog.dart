@@ -139,9 +139,10 @@ Future<ConflictChoice> askConflictDialog(
   required bool isDir,
   required bool destIsDir,
   required bool canKeepBoth,
+  bool rename = false,
 }) async {
-  // A file and a folder never replace each other.
-  final canReplace = isDir == destIsDir;
+  // A file and a folder never replace each other, and renaming never replaces a folder.
+  final canReplace = isDir == destIsDir && !(rename && destIsDir);
   var action = canReplace
       ? ConflictAction.replace
       : canKeepBoth
@@ -175,13 +176,13 @@ Future<ConflictChoice> askConflictDialog(
                   for (final (value, label, hint) in [
                     (
                       ConflictAction.replace,
-                      cut ? 'Move and replace' : 'Copy and replace',
-                      canReplace ? null : 'A file and a folder cannot replace each other',
+                      rename ? 'Replace' : (cut ? 'Move and replace' : 'Copy and replace'),
+                      canReplace ? null : (rename && destIsDir ? 'A folder is never replaced' : 'A file and a folder cannot replace each other'),
                     ),
                     (ConflictAction.skip, isDir ? 'Skip this folder' : 'Skip this file', null),
                     (
                       ConflictAction.keepBoth,
-                      cut ? 'Move but keep both files' : 'Copy but keep both files',
+                      rename ? 'Keep both' : (cut ? 'Move but keep both files' : 'Copy but keep both files'),
                       canKeepBoth ? null : 'File name is too long to rename',
                     ),
                   ])
