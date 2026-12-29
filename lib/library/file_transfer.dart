@@ -53,7 +53,6 @@ class PasteResult {
   final List<String> completedSources = [];
   final List<(String, String)> moved = [];
   final List<(String, String)> copiedFiles = [];
-  bool get ok => failed == 0 && !cancelled;
 }
 
 class PasteJob {

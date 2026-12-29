@@ -1,3 +1,4 @@
-• No more crash report window for unsupported videos opened from another app
-• Partial copy files left by a killed app are deleted at the next start
+• Fixed: crash report window on unsupported videos opened from another app
+• Fixed: partial copy file left after the app is killed is now deleted
+• Removed unused code
 • Includes the later 1.0.7 copy and cut fixes
